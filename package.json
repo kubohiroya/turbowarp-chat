@@ -83,7 +83,27 @@
   "turbowarpExtension": {
     "resourceDeclaration": {
       "schemaVersion": 1,
-      "resources": []
+      "resources": [
+        {
+          "type": "network",
+          "usage": "conditional",
+          "purpose": {
+            "en": "Join an invitation-only project room at the relay shown by the host.",
+            "ja": "ホストが示す作品専用中継で招待制の部屋に参加します。"
+          },
+          "condition": {
+            "en": "Only after confirmation. Project scripts can send automatically while connected.",
+            "ja": "本人の確認後のみ接続します。参加中は作品が自動送信できます。"
+          },
+          "data": {
+            "direction": "bidirectional",
+            "content": {
+              "en": "Room title, participant names, IDs, presence, posts and times. The project can read the latest 500 posts since joining.",
+              "ja": "部屋名、表示名、ID、参加状態、発言と時刻。作品は参加後の直近500件を読めます。"
+            }
+          }
+        }
+      ]
     }
   },
   "private": true

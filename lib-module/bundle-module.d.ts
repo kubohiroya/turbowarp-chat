@@ -7,3 +7,6 @@ export { ChatExtension };
 export declare const bundleModuleMetadata: ExtensionModuleMetadata;
 /** The host owns the provider and registers the extension explicitly. */
 export declare function createExtension(scratch: ScratchApi, api?: ProjectChat): ChatExtension;
+export { createProjectChat } from './session.js';
+export { roomCapability } from './transport.js';
+export type * from './transport.js';

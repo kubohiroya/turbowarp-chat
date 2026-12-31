@@ -3,10 +3,186 @@
   "id": "kubohiroyachat",
   "blocks": [
     {
+      "opcode": "bindRoomEvent",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "EVENT",
+          "type": "STRING",
+          "menu": "events"
+        },
+        {
+          "id": "KIND",
+          "type": "STRING",
+          "menu": "kind"
+        }
+      ]
+    },
+    {
+      "opcode": "count",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "MODE",
+          "type": "STRING",
+          "menu": "count"
+        }
+      ]
+    },
+    {
+      "opcode": "create",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "TITLE",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
       "opcode": "hasProvider",
       "blockType": "BOOLEAN",
       "arguments": []
+    },
+    {
+      "opcode": "history",
+      "blockType": "REPORTER",
+      "arguments": []
+    },
+    {
+      "opcode": "inRoom",
+      "blockType": "BOOLEAN",
+      "arguments": []
+    },
+    {
+      "opcode": "join",
+      "blockType": "COMMAND",
+      "arguments": []
+    },
+    {
+      "opcode": "lastError",
+      "blockType": "REPORTER",
+      "arguments": []
+    },
+    {
+      "opcode": "leave",
+      "blockType": "COMMAND",
+      "arguments": []
+    },
+    {
+      "opcode": "memberField",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FIELD",
+          "type": "STRING",
+          "menu": "member"
+        }
+      ]
+    },
+    {
+      "opcode": "members",
+      "blockType": "REPORTER",
+      "arguments": []
+    },
+    {
+      "opcode": "own",
+      "blockType": "BOOLEAN",
+      "arguments": []
+    },
+    {
+      "opcode": "phase",
+      "blockType": "REPORTER",
+      "arguments": []
+    },
+    {
+      "opcode": "postField",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FIELD",
+          "type": "STRING",
+          "menu": "post"
+        }
+      ]
+    },
+    {
+      "opcode": "self",
+      "blockType": "REPORTER",
+      "arguments": [
+        {
+          "id": "FIELD",
+          "type": "STRING",
+          "menu": "member"
+        }
+      ]
+    },
+    {
+      "opcode": "send",
+      "blockType": "COMMAND",
+      "arguments": [
+        {
+          "id": "TEXT",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "opcode": "showInvitation",
+      "blockType": "COMMAND",
+      "arguments": []
+    },
+    {
+      "opcode": "whenError",
+      "blockType": "EVENT",
+      "arguments": []
+    },
+    {
+      "opcode": "whenMember",
+      "blockType": "EVENT",
+      "arguments": [
+        {
+          "id": "KIND",
+          "type": "STRING",
+          "menu": "change"
+        }
+      ]
+    },
+    {
+      "opcode": "whenPhase",
+      "blockType": "EVENT",
+      "arguments": []
+    },
+    {
+      "opcode": "whenPost",
+      "blockType": "EVENT",
+      "arguments": []
     }
   ],
-  "menus": []
+  "menus": [
+    {
+      "id": "change",
+      "acceptReporters": false
+    },
+    {
+      "id": "count",
+      "acceptReporters": false
+    },
+    {
+      "id": "events",
+      "acceptReporters": true
+    },
+    {
+      "id": "kind",
+      "acceptReporters": false
+    },
+    {
+      "id": "member",
+      "acceptReporters": false
+    },
+    {
+      "id": "post",
+      "acceptReporters": false
+    }
+  ]
 }
