@@ -10,7 +10,8 @@ type Symbols = {
   menuItems(targetId: string, use: 'event'): {text: string; value: string}[];
 };
 type Field = {FIELD: string};
-const resetEvents = ['PROJECT_STOP_ALL', 'PROJECT_LOADED', 'PROJECT_START'];
+// VM.clear() disposes targets but reuses registered extensions for the next project.
+const resetEvents = ['PROJECT_STOP_ALL', 'PROJECT_LOADED', 'PROJECT_START', 'RUNTIME_DISPOSED'];
 const hats = {
   message: 'whenPost', joined: 'whenMember', left: 'whenMember', phase: 'whenPhase', error: 'whenError'
 };
@@ -28,7 +29,6 @@ export class ChatExtension implements TurboWarpExtension {
     if (!runtime || !api) return;
     this.listen();
     for (const event of resetEvents) runtime.on?.(event, this.reset);
-    runtime.on?.('RUNTIME_DISPOSED', this.dispose);
   }
 
   private listen() {
@@ -79,7 +79,6 @@ export class ChatExtension implements TurboWarpExtension {
     const runtime = this.scratch.vm?.runtime;
     const off = runtime?.off ?? runtime?.removeListener;
     for (const event of resetEvents) off?.call(runtime, event, this.reset);
-    off?.call(runtime, 'RUNTIME_DISPOSED', this.dispose);
     this.reset();
     this.api?.dispose();
   };

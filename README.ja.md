@@ -35,8 +35,14 @@ export function register(scratch: ScratchApi, host: ChatHost) {
 [ChatHost](src/transport.ts) の `relay` には作品専用の中継を設定します。ホストは Extension Security Dialog と確認画面で宛先、表示名、参加情報、発言、時刻、自動送信、作品が読める履歴と保存範囲を明示します。共同編集用の招待や保存情報は利用せず、サーバー側でも領域を分けます。招待・参加トークンはステージ、録画、ログ、SB3 に含めません。確認前は接続せず、取消時は `null`、承認時は未接続の `ProjectConnection` を返します。参加中も常に `request.leave()` を呼べる操作を提供します。
 
 - 通信アダプターは Plus Editor Chat の中継応答を復号・検証してから `Frame` に変換し、順に渡します。`start` から60秒以内に `welcome` が必要です。`say(id,text)` の受付後は送信者 ID と送信 ID が合う確定を待ち、15秒経過で `DELIVERY_UNKNOWN` を返します。取消や期限切れ後の遅延確定も1度表示します。
-- `disconnected` 後は1秒後に `resume(after)` を呼びます。古い接続を破棄し最終連番より後の履歴を返してください。60秒で復旧しなければ終了し、欠落は `HISTORY_GAP` で通知します。再投稿はしません。公開用の発言 ID は参加ごとに変わります。
+- `disconnected` 後は1秒後に `resume(after)` を呼びます。古い接続を破棄し最終連番より後の履歴を返してください。60秒で復旧しなければ終了し、欠落は `HISTORY_GAP` で通知します。拡張から別 ID で自動再投稿しません。公開用の発言 ID は参加ごとに変わります。
 - 任意の `host.events` に作品の対象に対応するイベントポートを渡すと、明示した `bindRoomEvent` からのみイベントを発生させます。未配信時は `EVENT_FULL` または `EVENT_UNAVAILABLE` となり、履歴を再参照できます。
+
+ESM の `projectRelay({destination, collaborationDestination, Chat, confirm})` の戻り値を `createProjectChat({relay})` に渡せます。Plus Editor Chat の公開クラス `Chat`、作品専用の WSS オリジン、共同編集用の接続先（設定時）を指定します。平文 WS はローカル試験用の 127.0.0.1 に限ります。暗号化した部屋が使える専用の中継を用意し、サーバー側で部屋と招待を分離してください。クライアントでの招待形式の検査だけでは分離できません。
+
+信頼できるホストの `confirm(request, signal)` は取消時に `null`、承認時に表示名、参加用の作品招待、招待を表示する関数、入室審査を行う関数を含む [ProjectApproval](src/project-relay.ts) を返します。これらの操作画面は録画範囲外に置き、中断時に破棄します。作品から接続先を指定することはできません。確認ごとに新しいクライアントを作り、共同編集の部屋、プロフィール、保存済み参加情報は共有しません。再接続と未確定発言の同一 ID での再送はクライアントが担当します。両パッケージをビルドした後、`PLUS_CHAT_DIR=/path/to/turbowarp-plus-editor-chat node --test tests/relay.local.mjs` でローカル Worker と2クライアントを検証できます。
+
+VM は `vm.clear()` 後も登録済みの拡張を再利用します。`RUNTIME_DISPOSED` では作品ごとの状態を破棄し、VM の購読は維持します。拡張の取り外しやホストの終了時に `extension.dispose()` を呼び出してください。
 
 ## ビルドと検証
 

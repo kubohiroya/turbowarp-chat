@@ -101,6 +101,15 @@ it('keeps each post, member, phase and last result on its own thread and stops p
   await ext.send({TEXT:'resumed'}, me);
   expect(by('whenPost')).toHaveLength(3);
   runtime.emit('RUNTIME_DISPOSED');
+  expect(ext.history()).toBe('[]');
+  expect(ext.hasProvider()).toBe(true);
+  expect(ext.inRoom()).toBe(false);
+  await ext.join({}, me);
+  await ext.send({TEXT:'new project'}, me);
+  expect(by('whenPost')).toHaveLength(4);
+  expect(ext.postField({FIELD:'text'}, by('whenPost')[3]!)).toBe('new project');
+  ext.dispose();
+  expect(runtime.listenerCount('RUNTIME_DISPOSED')).toBe(0);
   expect(runtime.listenerCount('PROJECT_STOP_ALL')).toBe(0);
   expect(ext.hasProvider()).toBe(false);
   peer.dispose();
