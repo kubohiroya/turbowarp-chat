@@ -57,6 +57,14 @@ for (const enabled of [false, true]) {
   assert.equal(api.phase(),'out');
   await peer.send('after stop',signal);
   assert.equal(runtime.threads.length,0);
+  vm.clear();
+  assert.equal(vm.extensionManager.isExtensionLoaded(extension.getInfo().id),true);
+  assert.equal(extension.hasProvider(),true);
+  await extension.join({}, {thread:{}});
+  assert.equal(api.phase(),'in');
+  assert.deepEqual(api.history(),[]);
+  runtime.stopAll();
+  assert.equal(api.phase(),'out');
   extension.dispose();
   peer.dispose();
   vm.quit();

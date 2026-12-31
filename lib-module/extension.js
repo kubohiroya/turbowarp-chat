@@ -1,7 +1,8 @@
 import { extensionConfig } from './config.js';
 import definitions from './block-definitions.json' with { type: 'json' };
 const symbolsKey = Symbol.for('@kubohiroya/turbowarp-named-values/symbols/v1');
-const resetEvents = ['PROJECT_STOP_ALL', 'PROJECT_LOADED', 'PROJECT_START'];
+// VM.clear() disposes targets but reuses registered extensions for the next project.
+const resetEvents = ['PROJECT_STOP_ALL', 'PROJECT_LOADED', 'PROJECT_START', 'RUNTIME_DISPOSED'];
 const hats = {
     message: 'whenPost', joined: 'whenMember', left: 'whenMember', phase: 'whenPhase', error: 'whenError'
 };
@@ -61,7 +62,6 @@ export class ChatExtension {
             const off = runtime?.off ?? runtime?.removeListener;
             for (const event of resetEvents)
                 off?.call(runtime, event, this.reset);
-            off?.call(runtime, 'RUNTIME_DISPOSED', this.dispose);
             this.reset();
             this.api?.dispose();
         };
@@ -71,7 +71,6 @@ export class ChatExtension {
         this.listen();
         for (const event of resetEvents)
             runtime.on?.(event, this.reset);
-        runtime.on?.('RUNTIME_DISPOSED', this.dispose);
     }
     listen() {
         if (!this.disposed && this.scratch.vm?.runtime) {

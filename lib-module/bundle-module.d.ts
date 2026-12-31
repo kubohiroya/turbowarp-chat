@@ -10,3 +10,4 @@ export declare function createExtension(scratch: ScratchApi, api?: ProjectChat):
 export { createProjectChat } from './session.js';
 export { roomCapability } from './transport.js';
 export type * from './transport.js';
+export { projectRelay, type ProjectApproval, type ProjectRelayOptions } from './project-relay.js';
