@@ -4,6 +4,11 @@ import type {ScratchApi, TurboWarpExtension} from './runtime-api.js';
 import type {Event, ProjectChat, Result} from './api.js';
 
 type Utility = {thread: object};
+const symbolsKey = Symbol.for('@kubohiroya/turbowarp-named-values/symbols/v1');
+type Symbols = {
+  registerMenu(menu: {opcode: string; field: string; use: 'event'}): void;
+  menuItems(targetId: string, use: 'event'): {text: string; value: string}[];
+};
 type Field = {FIELD: string};
 const resetEvents = ['PROJECT_STOP_ALL', 'PROJECT_LOADED', 'PROJECT_START'];
 const hats = {
@@ -16,6 +21,7 @@ export class ChatExtension implements TurboWarpExtension {
   private readonly waiting = new Set<AbortController>();
   private unsubscribe: (() => void) | undefined;
   private disposed = false;
+  private provider?: Symbols;
 
   constructor(private readonly scratch: ScratchApi, readonly api?: ProjectChat) {
     const runtime = scratch.vm?.runtime;
@@ -35,7 +41,7 @@ export class ChatExtension implements TurboWarpExtension {
     const runtime = this.scratch.vm?.runtime;
     if (!runtime) return;
     const local = hats[event.kind];
-    const opcode = this.scratch.extensions.projectOpcode?.(local) ?? extensionConfig.id + '_' + local;
+    const opcode = this.opcode(local);
     const match = event.kind === 'joined' || event.kind === 'left' ? {KIND: event.kind} : undefined;
     const attach = (thread: object) => {
       this.contexts.set(thread, event);
@@ -78,15 +84,37 @@ export class ChatExtension implements TurboWarpExtension {
     this.api?.dispose();
   };
 
+  private opcode(local: string) {
+    return this.scratch.extensions.projectOpcode?.(local) ?? extensionConfig.id + '_' + local;
+  }
+  private get japanese() { return this.scratch.translate.language?.split('-')[0] === 'ja'; }
+  private symbols(): Symbols | undefined {
+    const runtime = this.scratch.vm?.runtime;
+    const symbols = runtime && Reflect.get(runtime, symbolsKey);
+    if (symbols?.registerMenu && this.provider !== symbols) {
+      this.provider = symbols;
+      symbols.registerMenu({opcode: this.opcode('menu_events'), field: 'events', use: 'event'});
+    }
+    return symbols;
+  }
+  eventMenu() {
+    const symbols = this.symbols();
+    const vm = this.scratch.vm;
+    const target = vm?.editingTarget ?? vm?.runtime.getEditingTarget?.();
+    const items = target && symbols?.menuItems?.(target.id, 'event');
+    return items?.length ? items : [{text: this.japanese ? 'イベントなし' : '(no events)', value: ''}];
+  }
   getInfo() {
-    const japanese = this.scratch.translate.language?.split('-')[0] === 'ja';
+    this.symbols();
+    const japanese = this.japanese;
     return {
       id: extensionConfig.id,
       name: japanese ? 'チャット' : this.scratch.translate(definitions.extensionName),
       docsURI: extensionConfig.docsURI,
       blockIconURI: extensionConfig.blockIconURI,
       menus: Object.fromEntries(Object.entries(definitions.menus).map(([key, menu]) =>
-        [key, {...menu, items: menu.items.map(({text, ja, value}) => ({text: japanese ? ja : text, value}))}])),
+        [key, {...menu, items: Array.isArray(menu.items)
+          ? menu.items.map(({text, ja, value}) => ({text: japanese ? ja : text, value})) : menu.items}])),
       blocks: definitions.blocks.map(block => ({
         opcode: block.opcode,
         ...(block.blockType === 'EVENT' ? {isEdgeActivated: false} : {}),

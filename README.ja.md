@@ -13,6 +13,8 @@
 3. 「発言が確定したとき」で本文、送信者、ID、連番、時刻、自分の発言かを読みます。会話画面と組み合わせる場合は入力時にだけ送信し、確定通知の `post.id` を発言 ID、`post.from.id` を話者 ID、`post.own` を左右の指定に使います。受信した文字列はプレーンテキストとして表示します。
 4. 参加者と直近500件の発言を JSON で参照できます。参加前の発言は対象外です。退出、全停止、再実行、作品切替で接続、待機、履歴、購読を破棄します。
 
+イベントへの通知先は [Named Values](https://github.com/kubohiroya/turbowarp-named-values) のイベント用シンボルから選べます。メニューには編集中の対象で使えるものが並び、改名を反映します。値ブロックも使えます。通知の配送はホストが設定した `host.events` に限ります。
+
 ## ホストへの接続
 
 ESM の読込時には拡張を登録しません。単体版 `dist/turbowarp-chat.js` は提供元なしで登録し、接続要求は `UNAVAILABLE` を返します。API の有無は `hasProvider`、接続先の設定状況は `roomCapability(host)` の `chat.room` で照会できます。どちらも通信しません。VM ごとに [ProjectChat](src/api.ts) を1個作ります。

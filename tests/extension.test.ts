@@ -105,3 +105,37 @@ it('keeps each post, member, phase and last result on its own thread and stops p
   expect(ext.hasProvider()).toBe(false);
   peer.dispose();
 });
+
+it('uses the project event menu without connecting or adding a second event source', async () => {
+  const relay = new MockRelay();
+  const runtime = {getEditingTarget: () => ({id:'stage'})};
+  const scratch = host('ja');
+  scratch.vm = {runtime};
+  scratch.extensions.projectOpcode = local => 'saved_' + local;
+  const registerMenu = vi.fn();
+  const menuItems = vi.fn(() => [{text:'新着', value:'id:新着'}]);
+  const release = vi.fn();
+  const events = {
+    bind: vi.fn(() => ({ok:true as const, value:release})),
+    tryEmit: vi.fn(() => ({accepted:1, full:0, unavailable:0}))
+  };
+  const ext = createExtension(scratch, createProjectChat({...relay.host('Ada'),events}));
+  expect(ext.eventMenu()[0]?.value).toBe('');
+  Reflect.set(runtime, Symbol.for('@kubohiroya/turbowarp-named-values/symbols/v1'), {registerMenu, menuItems});
+  expect(ext.getInfo().menus.events).toEqual({acceptReporters:true,items:'eventMenu'});
+  expect(ext.eventMenu()).toEqual([{text:'新着',value:'id:新着'}]);
+  expect(registerMenu).toHaveBeenCalledExactlyOnceWith({opcode:'saved_menu_events',field:'events',use:'event'});
+  expect(menuItems).toHaveBeenCalledWith('stage','event');
+  expect(relay.starts).toBe(0);
+  expect(events.bind).not.toHaveBeenCalled();
+  const u = {thread:{}};
+  ext.bindRoomEvent({KIND:'message',EVENT:'id:新着'},u);
+  expect(events.bind).toHaveBeenCalledExactlyOnceWith(expect.anything(),'id:新着');
+  await ext.create({TITLE:'class'},u);
+  await ext.send({TEXT:'hello'},u);
+  relay.broadcast({type:'said',message:relay.sent[0]!});
+  expect(events.tryEmit).toHaveBeenCalledTimes(1);
+  expect(relay.sent).toHaveLength(1);
+  ext.dispose();
+  expect(release).toHaveBeenCalledTimes(1);
+});

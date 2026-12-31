@@ -28,6 +28,9 @@ export interface ScratchApi {
     translate: ScratchTranslate;
     vm?: {
         runtime: ChatRuntime;
+        editingTarget?: {
+            id: string;
+        };
     };
 }
 export interface ExtensionModuleMetadata {
@@ -47,6 +50,9 @@ interface ScriptTarget {
     };
 }
 export interface ChatRuntime {
+    getEditingTarget?(): {
+        id: string;
+    } | null | undefined;
     on?(event: string, listener: () => void): unknown;
     off?(event: string, listener: () => void): unknown;
     removeListener?(event: string, listener: () => void): unknown;

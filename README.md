@@ -13,6 +13,8 @@ Use invitation-only rooms from a project, with a host-supplied transport and an 
 3. The confirmed-post hat exposes the text, author, ID, sequence, timestamp and ownership. To connect a conversation view, send only on explicit input. Display confirmed posts using `post.id` as the line ID, `post.from.id` as the speaker ID and `post.own` for alignment. Render received strings as plain text.
 4. Read members and the last 500 posts since joining as JSON. Leaving, stopping all, restarting or switching projects releases connections, waits, history and subscriptions.
 
+The event binding menu uses [Named Values](https://github.com/kubohiroya/turbowarp-named-values) to list event symbols visible to the edited target and follow renames. The menu also accepts a reporter. Only the configured `host.events` port forwards notifications.
+
 ## Host integration
 
 Importing the ESM entry performs no registration. Standalone `dist/turbowarp-chat.js` registers without a provider and returns `UNAVAILABLE` on connection requests. Use `hasProvider` to check for an injected API and `roomCapability(host)` for the configured `chat.room` endpoint. Both are passive. Create one [ProjectChat](src/api.ts) per VM.

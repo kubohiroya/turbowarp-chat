@@ -184,7 +184,7 @@
             "arguments": {
                 "EVENT": {
                     "type": "STRING",
-                    "defaultValue": "new"
+                    "menu": "events"
                 },
                 "KIND": {
                     "type": "STRING",
@@ -303,6 +303,10 @@
                     "ja": "エラー"
                 }
             ]
+        },
+        "events": {
+            "acceptReporters": true,
+            "items": "eventMenu"
         }
     }
 }

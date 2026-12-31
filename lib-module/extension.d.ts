@@ -14,11 +14,19 @@ export declare class ChatExtension implements TurboWarpExtension {
     private readonly waiting;
     private unsubscribe;
     private disposed;
+    private provider?;
     constructor(scratch: ScratchApi, api?: ProjectChat | undefined);
     private listen;
     private launch;
     private reset;
     dispose: () => void;
+    private opcode;
+    private get japanese();
+    private symbols;
+    eventMenu(): {
+        text: string;
+        value: string;
+    }[];
     getInfo(): {
         id: string;
         name: string;
@@ -26,31 +34,37 @@ export declare class ChatExtension implements TurboWarpExtension {
         blockIconURI: string;
         menus: {
             [k: string]: {
-                items: {
+                items: string | {
                     text: string;
                     value: string;
                 }[];
                 acceptReporters: boolean;
             } | {
-                items: {
+                items: string | {
                     text: string;
                     value: string;
                 }[];
                 acceptReporters: boolean;
             } | {
-                items: {
+                items: string | {
                     text: string;
                     value: string;
                 }[];
                 acceptReporters: boolean;
             } | {
-                items: {
+                items: string | {
                     text: string;
                     value: string;
                 }[];
                 acceptReporters: boolean;
             } | {
-                items: {
+                items: string | {
+                    text: string;
+                    value: string;
+                }[];
+                acceptReporters: boolean;
+            } | {
+                items: string | {
                     text: string;
                     value: string;
                 }[];
@@ -61,13 +75,7 @@ export declare class ChatExtension implements TurboWarpExtension {
             blockType: string;
             text: string;
             arguments: {
-                [k: string]: {
-                    type: string;
-                    defaultValue: string;
-                } | {
-                    type: string;
-                    menu: string;
-                };
+                [k: string]: any;
             };
             isEdgeActivated?: boolean;
             opcode: string;
