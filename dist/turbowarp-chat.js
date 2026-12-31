@@ -3,6 +3,7 @@
 // Description: Manage project chat rooms, invitations and messages independently of the user interface.
 // By: Hiroya Kubo
 // License: MPL-2.0
+// Unsandboxed: optional
 
 (function (Scratch) {
   'use strict';
@@ -517,17 +518,24 @@ var ChatExtension = class {
 		this.errors = /* @__PURE__ */ new WeakMap();
 	}
 };
-Object.freeze({
-	formatVersion: 1,
-	id: extensionConfig.id,
-	unsandboxed: extensionConfig.unsandboxed ? "required" : "not-needed"
-});
-/** The host owns the provider and registers the extension explicitly. */
-function createExtension(scratch, api) {
-	return new ChatExtension(scratch, api);
+// src/standalone.ts
+var key = Symbol.for("@kubohiroya/turbowarp-chat/project/v1");
+function standalone(scratch) {
+	const runtime = scratch.extensions.unsandboxed && scratch.vm?.runtime;
+	const grant = (runtime && Object.hasOwn(runtime, key) ? Reflect.get(runtime, key) : void 0)?.acquire?.();
+	const extension = new ChatExtension(scratch, grant?.api);
+	if (grant) {
+		const dispose = extension.dispose;
+		extension.dispose = () => {
+			grant.signal.removeEventListener("abort", dispose);
+			dispose();
+		};
+		grant.signal.addEventListener("abort", dispose, { once: true });
+	}
+	return extension;
 }
 // src/index.ts
 if (extensionConfig.unsandboxed && !Scratch.extensions.unsandboxed) throw new Error(`${extensionConfig.name} must run unsandboxed.`);
-Scratch.extensions.register(createExtension(Scratch));
+Scratch.extensions.register(standalone(Scratch));
 
 })(Scratch);

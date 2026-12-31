@@ -17,7 +17,19 @@
 
 ## ホストへの接続
 
-ESM の読込時には拡張を登録しません。単体版 `dist/turbowarp-chat.js` は提供元なしで登録し、接続要求は `UNAVAILABLE` を返します。API の有無は `hasProvider`、接続先の設定状況は `roomCapability(host)` の `chat.room` で照会できます。どちらも通信しません。VM ごとに [ProjectChat](src/api.ts) を1個作ります。
+ESM の読込時には拡張を登録しません。単体版をサンドボックス内で読み込んだ場合や、ホスト未設定の場合は接続要求に `UNAVAILABLE` を返します。API の有無は `hasProvider`、接続先の設定状況は `roomCapability(host)` の `chat.room` で照会できます。どちらも通信しません。VM ごとに [ProjectChat](src/api.ts) を1個作ります。
+
+カタログから単体版を追加する場合は、信頼できるホストで次の準備を行います。拡張を読み込む前に、作品専用の中継とステージ外の確認画面を設定してください。非サンドボックス実行を許可しても、本人が参加を確認するまで通信しません。提供元を外すと接続と購読が終了します。接続先を変更するときは提供元を外し、新しい設定で拡張を読み込み直します。ESM で直接登録する場合はこの手順を省きます。
+
+```ts
+import {provideProjectChat, projectRelay, type ProjectRelayOptions} from '@kubohiroya/turbowarp-chat';
+
+export function prepare(runtime: object, options: ProjectRelayOptions) {
+  return provideProjectChat(runtime, {relay: projectRelay(options)});
+}
+```
+
+ESM で直接登録する例です。
 
 ```ts
 import {createExtension, createProjectChat, roomCapability,
@@ -55,6 +67,14 @@ pnpm check
 ```
 
 テストは [模擬中継](tests/mock-relay.ts) で2環境を検証します。実VMの確認は `SCRATCH_VM_PATH` に scratch-vm のルート、`LOADER_DIR` に turbowarp-extension-loader の `dist/scratch-vm` を指定し、`node tests/project.vm.mjs` を実行します。実中継、確認画面、録画除外、配布 HTML との結合はホスト側で別途検証します。
+
+ビルド済みの Plus Editor Chat と Chat UI を指定して、独立した2つの Chromium 環境とループバック上の Worker で単体版を検証できます。確認の取消、招待の拒否・承認、同名参加、再接続、相互送信と退出を確認します。試験用ホストで招待表示前後のステージ画像が一致することも検査します。製品の確認画面と実際の録画範囲は別途検証します。会話本文と表示名はステージに表示すると録画に含まれ得ます。
+
+```sh
+export PLUS_CHAT_DIR=/path/to/turbowarp-plus-editor-chat
+export CHAT_UI_DIR=/path/to/turbowarp-chat-ui
+PLAYWRIGHT_PATH=/path/to/playwright node --test tests/standalone.browser.mjs
+```
 
 切り戻し時は `dispose()` で接続を終了してからホストの接続先設定・結線・固定版を戻します。元の作品とブロックを読める版、共同編集の履歴を保持します。
 
