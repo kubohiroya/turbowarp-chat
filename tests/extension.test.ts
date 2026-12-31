@@ -148,3 +148,55 @@ it('uses the project event menu without connecting or adding a second event sour
   ext.dispose();
   expect(release).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the standalone host opt-in, per VM, revocable and free of implicit connections', async () => {
+  const {provideProjectChat, standalone} = await import('../src/standalone.js');
+  const runtime = new EventEmitter();
+  const relay = new MockRelay();
+  const scratch = {...host('en'), vm:{runtime}};
+  const util = {thread:{}};
+  const unconfigured = standalone(scratch);
+  expect(() => provideProjectChat(runtime, {})).toThrow('UNAVAILABLE');
+  const remove = provideProjectChat(runtime, relay.host('Sam'));
+  expect(() => provideProjectChat(runtime, relay.host('Other'))).toThrow('BUSY');
+  expect(standalone(scratch).hasProvider()).toBe(false);
+  scratch.extensions.unsandboxed = true;
+  expect(standalone({...scratch, vm:{runtime:new EventEmitter()}}).hasProvider()).toBe(false);
+  await unconfigured.join({}, util);
+  expect(unconfigured.lastError({}, util)).toBe('UNAVAILABLE');
+  const ext = standalone(scratch);
+  expect(ext.hasProvider()).toBe(true);
+  runtime.emit('PROJECT_START');
+  expect(relay.requests).toEqual([]);
+  await ext.create({TITLE:'Class'}, util);
+  expect(ext.inRoom()).toBe(true);
+  const replacement = standalone(scratch);
+  expect(ext.hasProvider()).toBe(false);
+  expect(relay.clients.size).toBe(0);
+  await replacement.join({}, util);
+  expect(relay.clients.size).toBe(1);
+  remove();
+  expect(runtime.eventNames()).toEqual([]);
+  expect(replacement.hasProvider()).toBe(false);
+  expect(relay.clients.size).toBe(0);
+  const second = provideProjectChat(runtime, relay.host('New'));
+  remove();
+  const latest = standalone(scratch);
+  expect(latest.hasProvider()).toBe(true);
+  latest.dispose();
+  expect(runtime.eventNames()).toEqual([]);
+  second();
+});
+
+it('revokes a retained project API even without an extension shutdown handler', async () => {
+  const {provideProjectChat} = await import('../src/standalone.js');
+  const runtime = new EventEmitter();
+  const relay = new MockRelay();
+  const remove = provideProjectChat(runtime, relay.host('Sam'));
+  const port = Reflect.get(runtime, Symbol.for('@kubohiroya/turbowarp-chat/project/v1'));
+  const {api} = port.acquire();
+  remove();
+  expect(await api.join(new AbortController().signal)).toEqual({ok:false,code:'UNAVAILABLE'});
+  expect(relay.requests).toEqual([]);
+  expect(port.acquire()).toBeUndefined();
+});

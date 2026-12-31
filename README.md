@@ -17,7 +17,19 @@ The event binding menu uses [Named Values](https://github.com/kubohiroya/turbowa
 
 ## Host integration
 
-Importing the ESM entry performs no registration. Standalone `dist/turbowarp-chat.js` registers without a provider and returns `UNAVAILABLE` on connection requests. Use `hasProvider` to check for an injected API and `roomCapability(host)` for the configured `chat.room` endpoint. Both are passive. Create one [ProjectChat](src/api.ts) per VM.
+Importing the ESM entry performs no registration. A sandboxed standalone script or a VM without a project host returns `UNAVAILABLE` on connection requests. Use `hasProvider` to check for an injected API and `roomCapability(host)` for the configured `chat.room` endpoint. Both are passive. Create one [ProjectChat](src/api.ts) per VM.
+
+For a standalone catalog installation, configure the trusted host with the project relay and off-stage confirmation controls before loading the extension. Even when unsandboxed execution is allowed, no connection opens until the person confirms. Removing the provider closes the connection and releases subscriptions. To switch endpoints, remove the provider and reload the extension with the new settings. Skip this step for direct ESM registration.
+
+```ts
+import {provideProjectChat, projectRelay, type ProjectRelayOptions} from '@kubohiroya/turbowarp-chat';
+
+export function prepare(runtime: object, options: ProjectRelayOptions) {
+  return provideProjectChat(runtime, {relay: projectRelay(options)});
+}
+```
+
+For direct ESM registration, use the following example.
 
 ```ts
 import {createExtension, createProjectChat, roomCapability,
@@ -55,6 +67,14 @@ pnpm check
 ```
 
 Tests exercise two clients with an [in-memory relay](tests/mock-relay.ts). For the optional VM test set `SCRATCH_VM_PATH` to the scratch-vm root and `LOADER_DIR` to the turbowarp-extension-loader `dist/scratch-vm` directory, then run `node tests/project.vm.mjs`. Verify a real relay, confirmation UI, recording exclusion and distributed HTML separately in the host.
+
+With Plus Editor Chat and Chat UI built, exercise two separate Chromium contexts and a loopback Worker. The test covers cancellation, refusal, admission, equal names, reconnection, two-way messages and leaving. It checks that the stage image is identical before and after showing an invitation in the test host. Verify production controls and the actual recording area separately. Stage recordings may include displayed names and posts.
+
+```sh
+export PLUS_CHAT_DIR=/path/to/turbowarp-plus-editor-chat
+export CHAT_UI_DIR=/path/to/turbowarp-chat-ui
+PLAYWRIGHT_PATH=/path/to/playwright node --test tests/standalone.browser.mjs
+```
 
 To roll back, call `dispose()` before restoring host configuration, wiring and pinned version. Keep original projects, a compatible block reader and collaboration history.
 
