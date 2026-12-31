@@ -12,10 +12,65 @@ const {chromium} = createRequire(import.meta.url)(env.PLAYWRIGHT_PATH || 'playwr
 const {startRelay} = await import(pathToFileURL(resolve(env.PLUS_CHAT_DIR, 'demo/server.js')).href);
 const root = fileURLToPath(new URL('../', import.meta.url));
 
+// Capture a real WebM from the test host's stage canvas. This does not exercise
+// production compositing or screen sharing. Keep the recording in memory.
+async function startRecording() {
+  const stage = document.querySelector('main canvas');
+  const draw = stage.getContext('2d');
+  const stream = stage.captureStream(20);
+  const recorder = new window.MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'});
+  const chunks = [];
+  recorder.ondataavailable = e => chunks.push(e.data);
+  const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+  // Distinct backgrounds prove playback includes both sides of the invitation.
+  async function paint(color) {
+    draw.fillStyle = color;
+    for (let i = 0; i < 5; i++) {
+      draw.fillRect(0,0,stage.width,stage.height);
+      await new Promise(resolve => window.setTimeout(resolve,80));
+    }
+  }
+  window.finishRecording = async () => {
+    await paint('#c0c0c0');
+    recorder.stop();
+    await stopped;
+    stream.getTracks().forEach(track => track.stop());
+    const file = new window.Blob(chunks,{type:'video/webm'});
+    const video = document.createElement('video');
+    video.muted = true;
+    video.src = window.URL.createObjectURL(file);
+    const frames = [];
+    const pixels = stage.cloneNode().getContext('2d',{willReadFrequently:true});
+    const frame = () => {
+      pixels.drawImage(video,0,0);
+      const data = pixels.getImageData(0,0,stage.width,stage.height).data;
+      const expected = data[0] < 128 ? 64 : 192;
+      // Allow small codec and YUV conversion differences, but no text or controls.
+      const clean = data.every((v,i) => i % 4 === 3 || Math.abs(v - expected) <= 5);
+      frames.push(clean ? expected : -1);
+      video.requestVideoFrameCallback(frame);
+    };
+    video.requestVideoFrameCallback(frame);
+    try {
+      const ended = new Promise((resolve,reject) => {
+        video.onended = resolve;
+        video.onerror = () => reject(Error('WebM playback failed'));
+      });
+      await video.play();
+      await ended;
+      return [...new Set(frames)];
+    } finally {
+      window.URL.revokeObjectURL(video.src);
+    }
+  };
+  recorder.start();
+  await paint('#404040');
+}
+
 test('two independent standalone clients with off-stage consent and a local Worker', {timeout:60000}, async t => {
   const server = createServer((_, response) => {
     response.setHeader('Content-Type', 'text/html');
-    response.end('<!doctype html><main style="position:relative;width:480px;height:360px;overflow:hidden"></main><aside></aside>');
+    response.end('<!doctype html><main style="position:relative;width:480px;height:360px;overflow:hidden"><canvas width="480" height="360"></canvas></main><aside></aside>');
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   t.after(() => server.close());
@@ -127,12 +182,16 @@ test('two independent standalone clients with off-stage consent and a local Work
   await a.evaluate(() => window.enter(true));
   await click(a,'Confirm');
   assert.equal(await result(a),'');
+  await a.evaluate(startRecording);
   const clip = () => a.locator('main').screenshot();
   const before = await clip();
   await a.evaluate(() => window.chat.showInvitation({},window.util));
   const code = await a.locator('output').innerText();
   assert.ok(code.startsWith('tw-project-v1:'));
   assert.deepEqual(await clip(),before);
+  await a.locator('output').waitFor({state:'visible'});
+  assert.deepEqual(await a.evaluate(() => window.finishRecording()),[64,192]);
+  assert.ok((await a.locator('output').innerText()) === code);
   for (const allow of [false,true]) {
     await b.evaluate(() => window.enter(false));
     await b.getByLabel('Invitation').fill(code);
