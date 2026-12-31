@@ -4,11 +4,37 @@
 
 [English](README.md) | 日本語
 
-作品専用のチャットルームへの招待や参加、発言の送受信を画面から独立して扱います。 [#437](https://github.com/kubohiroya/turbowarp-plus-packages/issues/437) の開発用の初期構成です。機能本体は今後実装します。
+招待制の作品用チャットルームを扱います。通信はホストが提供し、会話画面は任意です。[設計](https://github.com/kubohiroya/turbowarp-chat/issues/1) に基づく開発版で、拡張 ID `kubohiroyachat` と [日英21ブロック](src/block-definitions.json) の opcode は暫定です。
 
-## 現在の動作
+## 作品での使い方
 
-「チャット API に接続している」は、ホストからこのインスタンスに API の提供元が渡されたかを調べます。単体の `dist/turbowarp-chat.js` を読み込むと、このブロックが1個登録され、照会結果は偽になります。通信やバックグラウンド処理は開始しません。開発用 ID `kubohiroyachat` と opcode `hasProvider` は暫定です。
+1. 「部屋を作って待つ」または「招待で参加して待つ」で、ステージ外の画面で宛先と参加を確認します。招待の入力・表示・承認は本人が操作します。
+2. 「送って確定を待つ」は自分の発言が中継で確定するまで待ちます。本文は前後空白を除いた1〜2,000文字、部屋名は1〜30文字です。失敗は呼び出したスクリプトの「直前のチャットエラー」で調べられます。
+3. 「発言が確定したとき」で本文、送信者、ID、連番、時刻、自分の発言かを読みます。会話画面と組み合わせる場合は入力時にだけ送信し、確定通知の `post.id` を発言 ID、`post.from.id` を話者 ID、`post.own` を左右の指定に使います。受信した文字列はプレーンテキストとして表示します。
+4. 参加者と直近500件の発言を JSON で参照できます。参加前の発言は対象外です。退出、全停止、再実行、作品切替で接続、待機、履歴、購読を破棄します。
+
+## ホストへの接続
+
+ESM の読込時には拡張を登録しません。単体版 `dist/turbowarp-chat.js` は提供元なしで登録し、接続要求は `UNAVAILABLE` を返します。API の有無は `hasProvider`、接続先の設定状況は `roomCapability(host)` の `chat.room` で照会できます。どちらも通信しません。VM ごとに [ProjectChat](src/api.ts) を1個作ります。
+
+```ts
+import {createExtension, createProjectChat, roomCapability,
+  type ChatHost, type ScratchApi} from '@kubohiroya/turbowarp-chat';
+
+export function register(scratch: ScratchApi, host: ChatHost) {
+  const capability = roomCapability(host);
+  const api = createProjectChat(host);
+  const extension = createExtension(scratch, api);
+  scratch.extensions.register(extension);
+  return {api, capability, dispose: extension.dispose};
+}
+```
+
+[ChatHost](src/transport.ts) の `relay` には作品専用の中継を設定します。ホストは Extension Security Dialog と確認画面で宛先、表示名、参加情報、発言、時刻、自動送信、作品が読める履歴と保存範囲を明示します。共同編集用の招待や保存情報は利用せず、サーバー側でも領域を分けます。招待・参加トークンはステージ、録画、ログ、SB3 に含めません。確認前は接続せず、取消時は `null`、承認時は未接続の `ProjectConnection` を返します。参加中も常に `request.leave()` を呼べる操作を提供します。
+
+- 通信アダプターは Plus Editor Chat の中継応答を復号・検証してから `Frame` に変換し、順に渡します。`start` から60秒以内に `welcome` が必要です。`say(id,text)` の受付後は送信者 ID と送信 ID が合う確定を待ち、15秒経過で `DELIVERY_UNKNOWN` を返します。取消や期限切れ後の遅延確定も1度表示します。
+- `disconnected` 後は1秒後に `resume(after)` を呼びます。古い接続を破棄し最終連番より後の履歴を返してください。60秒で復旧しなければ終了し、欠落は `HISTORY_GAP` で通知します。再投稿はしません。公開用の発言 ID は参加ごとに変わります。
+- 任意の `host.events` に作品の対象に対応するイベントポートを渡すと、明示した `bindRoomEvent` からのみイベントを発生させます。未配信時は `EVENT_FULL` または `EVENT_UNAVAILABLE` となり、履歴を再参照できます。
 
 ## ビルドと検証
 
@@ -20,17 +46,9 @@ pnpm build
 pnpm check
 ```
 
-## ホストへの接続例
+テストは [模擬中継](tests/mock-relay.ts) で2環境を検証します。実VMの確認は `SCRATCH_VM_PATH` に scratch-vm のルート、`LOADER_DIR` に turbowarp-extension-loader の `dist/scratch-vm` を指定し、`node tests/project.vm.mjs` を実行します。実中継、確認画面、録画除外、配布 HTML との結合はホスト側で別途検証します。
 
-ビルド後のローカルパッケージまたは `/bundle-module` を参照します。インポート時にブロックは登録されません。[ProjectChat の契約案](src/api.ts) に沿った実装をホスト側から渡し、その寿命もホスト側で管理します。
-
-```ts
-import {createExtension, type ProjectChat, type ScratchApi} from '@kubohiroya/turbowarp-chat';
-
-export function register(scratch: ScratchApi, api: ProjectChat) {
-  scratch.extensions.register(createExtension(scratch, api));
-}
-```
+切り戻し時は `dispose()` で接続を終了してからホストの接続先設定・結線・固定版を戻します。元の作品とブロックを読める版、共同編集の履歴を保持します。
 
 ## 関連 Issue
 

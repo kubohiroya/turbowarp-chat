@@ -1,4 +1,4 @@
-// Draft contract for https://github.com/kubohiroya/turbowarp-plus-packages/issues/437. External references are supplied by the host.
+// Contract for https://github.com/kubohiroya/turbowarp-plus-packages/issues/437. External references are supplied by the host.
 export type Phase = 'out' | 'connecting' | 'waiting' | 'in' | 'reconnecting';
 export type Member = Readonly<{id: string, name: string, online: boolean}>;
 export type Post = Readonly<{id: string, seq: number, from: Member, text: string,

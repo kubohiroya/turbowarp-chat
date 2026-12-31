@@ -17,3 +17,7 @@ export const bundleModuleMetadata: ExtensionModuleMetadata = Object.freeze({
 export function createExtension(scratch: ScratchApi, api?: ProjectChat): ChatExtension {
   return new ChatExtension(scratch, api);
 }
+
+export {createProjectChat} from './session.js';
+export {roomCapability} from './transport.js';
+export type * from './transport.js';

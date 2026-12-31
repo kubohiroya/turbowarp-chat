@@ -1,20 +1,105 @@
 import type { ScratchApi, TurboWarpExtension } from './runtime-api.js';
-import type { ProjectChat } from './api.js';
+import type { Event, ProjectChat } from './api.js';
+type Utility = {
+    thread: object;
+};
+type Field = {
+    FIELD: string;
+};
 export declare class ChatExtension implements TurboWarpExtension {
     private readonly scratch;
     readonly api?: ProjectChat | undefined;
+    private contexts;
+    private errors;
+    private readonly waiting;
+    private unsubscribe;
+    private disposed;
     constructor(scratch: ScratchApi, api?: ProjectChat | undefined);
+    private listen;
+    private launch;
+    private reset;
+    dispose: () => void;
     getInfo(): {
         id: string;
         name: string;
         docsURI: string;
         blockIconURI: string;
+        menus: {
+            [k: string]: {
+                items: {
+                    text: string;
+                    value: string;
+                }[];
+                acceptReporters: boolean;
+            } | {
+                items: {
+                    text: string;
+                    value: string;
+                }[];
+                acceptReporters: boolean;
+            } | {
+                items: {
+                    text: string;
+                    value: string;
+                }[];
+                acceptReporters: boolean;
+            } | {
+                items: {
+                    text: string;
+                    value: string;
+                }[];
+                acceptReporters: boolean;
+            } | {
+                items: {
+                    text: string;
+                    value: string;
+                }[];
+                acceptReporters: boolean;
+            };
+        };
         blocks: {
-            opcode: string;
             blockType: string;
             text: string;
-            arguments: {};
+            arguments: {
+                [k: string]: {
+                    type: string;
+                    defaultValue: string;
+                } | {
+                    type: string;
+                    menu: string;
+                };
+            };
+            isEdgeActivated?: boolean;
+            opcode: string;
         }[];
     };
     hasProvider(): boolean;
+    inRoom(): boolean;
+    phase(_: unknown, { thread }: Utility): import("./api.js").Phase;
+    members(): string;
+    history(): string;
+    count({ MODE }: {
+        MODE: string;
+    }): number;
+    self({ FIELD }: Field, { thread }: Utility): string;
+    own(_: unknown, { thread }: Utility): boolean;
+    postField({ FIELD }: Field, { thread }: Utility): string | number;
+    memberField({ FIELD }: Field, { thread }: Utility): string;
+    lastError(_: unknown, { thread }: Utility): string;
+    private record;
+    private wait;
+    create({ TITLE }: {
+        TITLE: string;
+    }, util: Utility): Promise<void>;
+    join(_: unknown, util: Utility): Promise<void>;
+    send({ TEXT }: {
+        TEXT: string;
+    }, util: Utility): Promise<void>;
+    showInvitation(_: unknown, { thread }: Utility): void;
+    bindRoomEvent({ KIND, EVENT }: {
+        KIND: Event['kind'];
+        EVENT: unknown;
+    }, { thread }: Utility): void;
+    leave(): void;
 }
+export {};

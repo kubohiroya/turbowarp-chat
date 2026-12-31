@@ -4,11 +4,37 @@
 
 English | [日本語](README.ja.md)
 
-Manage project chat rooms, invitations and messages independently of the user interface. This is the development scaffold for [#437](https://github.com/kubohiroya/turbowarp-plus-packages/issues/437). The feature runtime is still planned.
+Use invitation-only rooms from a project, with a host-supplied transport and an optional conversation view. This [development build](https://github.com/kubohiroya/turbowarp-chat/issues/1) has a provisional ID `kubohiroyachat` and [21 bilingual blocks](src/block-definitions.json) with provisional opcodes.
 
-## Current behavior
+## Using the blocks
 
-The **Chat API connected?** block checks only whether the host supplied a provider. Loading `dist/turbowarp-chat.js` on its own registers one block and returns false when queried. It starts no background work or network connections. The development ID `kubohiroyachat` and opcode `hasProvider` are provisional.
+1. Create a room or join by invitation. Review the destination and consent off stage. The host handles invitation entry, display and admission.
+2. Send and wait for confirmation waits for the relay to confirm your post. Trimmed messages take 1–2,000 characters, room titles 1–30. Read the last chat error on the calling thread.
+3. The confirmed-post hat exposes the text, author, ID, sequence, timestamp and ownership. To connect a conversation view, send only on explicit input. Display confirmed posts using `post.id` as the line ID, `post.from.id` as the speaker ID and `post.own` for alignment. Render received strings as plain text.
+4. Read members and the last 500 posts since joining as JSON. Leaving, stopping all, restarting or switching projects releases connections, waits, history and subscriptions.
+
+## Host integration
+
+Importing the ESM entry performs no registration. Standalone `dist/turbowarp-chat.js` registers without a provider and returns `UNAVAILABLE` on connection requests. Use `hasProvider` to check for an injected API and `roomCapability(host)` for the configured `chat.room` endpoint. Both are passive. Create one [ProjectChat](src/api.ts) per VM.
+
+```ts
+import {createExtension, createProjectChat, roomCapability,
+  type ChatHost, type ScratchApi} from '@kubohiroya/turbowarp-chat';
+
+export function register(scratch: ScratchApi, host: ChatHost) {
+  const capability = roomCapability(host);
+  const api = createProjectChat(host);
+  const extension = createExtension(scratch, api);
+  scratch.extensions.register(extension);
+  return {api, capability, dispose: extension.dispose};
+}
+```
+
+Configure [ChatHost](src/transport.ts) with a project-only relay. In the Extension Security Dialog and confirmation UI disclose the destination, display name, membership, posts, timestamps, automatic sending, readable history and retention. Reject collaboration invitations and saved credentials, and isolate the namespaces on the server. Keep invitations and tokens off stage and out of recordings, logs and SB3 files. Do not connect during confirmation. Return `null` on cancellation or an unopened `ProjectConnection` on approval. Always offer a control that calls `request.leave()`.
+
+- The transport adapter decrypts and validates Plus Editor Chat relay responses and supplies ordered `Frame` values. A `welcome` is due within 60 seconds of `start`. After `say(id,text)` is accepted, the sender ID and message ID must match a confirmation. The wait returns `DELIVERY_UNKNOWN` after 15 seconds. Late confirmations after timeout or cancellation still appear once.
+- One second after `disconnected`, the session calls `resume(after)`. Retire the old connection and replay posts after the last sequence. Recovery expires after 60 seconds. Gaps produce `HISTORY_GAP`. Posts are never automatically resent. Public post IDs change on rejoining.
+- Pass the project's target event port as optional `host.events`. Only explicit `bindRoomEvent` subscriptions forward events. On `EVENT_FULL` or `EVENT_UNAVAILABLE`, read history again.
 
 ## Build and test
 
@@ -20,17 +46,9 @@ pnpm build
 pnpm check
 ```
 
-## Host integration
+Tests exercise two clients with an [in-memory relay](tests/mock-relay.ts). For the optional VM test set `SCRATCH_VM_PATH` to the scratch-vm root and `LOADER_DIR` to the turbowarp-extension-loader `dist/scratch-vm` directory, then run `node tests/project.vm.mjs`. Verify a real relay, confirmation UI, recording exclusion and distributed HTML separately in the host.
 
-After building, use the local package or its `/bundle-module` export. Importing it does not register blocks. The host supplies and owns the [draft ProjectChat interface](src/api.ts) implementation.
-
-```ts
-import {createExtension, type ProjectChat, type ScratchApi} from '@kubohiroya/turbowarp-chat';
-
-export function register(scratch: ScratchApi, api: ProjectChat) {
-  scratch.extensions.register(createExtension(scratch, api));
-}
-```
+To roll back, call `dispose()` before restoring host configuration, wiring and pinned version. Keep original projects, a compatible block reader and collaboration history.
 
 ## Tracking
 

@@ -5,8 +5,304 @@
       "opcode": "hasProvider",
       "blockType": "BOOLEAN",
       "text": "Chat API connected?",
-      "description": "Checks whether the host supplied an API provider to this instance.",
+      "ja": "チャット API に接続している",
       "arguments": {}
+    },
+    {
+      "opcode": "create",
+      "blockType": "COMMAND",
+      "text": "create room [TITLE] and wait",
+      "ja": "部屋 [TITLE] を作って待つ",
+      "arguments": {
+        "TITLE": {
+          "type": "STRING",
+          "defaultValue": "team"
+        }
+      }
+    },
+    {
+      "opcode": "join",
+      "blockType": "COMMAND",
+      "text": "join by invitation and wait",
+      "ja": "招待で参加して待つ",
+      "arguments": {}
+    },
+    {
+      "opcode": "showInvitation",
+      "blockType": "COMMAND",
+      "text": "show invitation",
+      "ja": "招待画面を開く",
+      "arguments": {}
+    },
+    {
+      "opcode": "leave",
+      "blockType": "COMMAND",
+      "text": "leave room",
+      "ja": "退出する",
+      "arguments": {}
+    },
+    {
+      "opcode": "inRoom",
+      "blockType": "BOOLEAN",
+      "text": "in room?",
+      "ja": "参加している",
+      "arguments": {}
+    },
+    {
+      "opcode": "phase",
+      "blockType": "REPORTER",
+      "text": "connection state",
+      "ja": "接続状態",
+      "arguments": {}
+    },
+    {
+      "opcode": "self",
+      "blockType": "REPORTER",
+      "text": "my [FIELD]",
+      "ja": "自分の [FIELD]",
+      "arguments": {
+        "FIELD": {
+          "type": "STRING",
+          "menu": "member"
+        }
+      }
+    },
+    {
+      "opcode": "count",
+      "blockType": "REPORTER",
+      "text": "count [MODE] members",
+      "ja": "[MODE] の人数",
+      "arguments": {
+        "MODE": {
+          "type": "STRING",
+          "menu": "count"
+        }
+      }
+    },
+    {
+      "opcode": "members",
+      "blockType": "REPORTER",
+      "text": "members JSON",
+      "ja": "参加者 JSON",
+      "arguments": {}
+    },
+    {
+      "opcode": "send",
+      "blockType": "COMMAND",
+      "text": "send [TEXT] and wait for confirmation",
+      "ja": "[TEXT] を送って確定を待つ",
+      "arguments": {
+        "TEXT": {
+          "type": "STRING",
+          "defaultValue": "hello"
+        }
+      }
+    },
+    {
+      "opcode": "whenPost",
+      "blockType": "EVENT",
+      "text": "when a post is confirmed",
+      "ja": "発言が確定したとき",
+      "arguments": {}
+    },
+    {
+      "opcode": "postField",
+      "blockType": "REPORTER",
+      "text": "post [FIELD]",
+      "ja": "発言の [FIELD]",
+      "arguments": {
+        "FIELD": {
+          "type": "STRING",
+          "menu": "post"
+        }
+      }
+    },
+    {
+      "opcode": "own",
+      "blockType": "BOOLEAN",
+      "text": "my post?",
+      "ja": "自分の発言",
+      "arguments": {}
+    },
+    {
+      "opcode": "whenMember",
+      "blockType": "EVENT",
+      "text": "when a member [KIND]",
+      "ja": "参加者が [KIND] したとき",
+      "arguments": {
+        "KIND": {
+          "type": "STRING",
+          "menu": "change"
+        }
+      }
+    },
+    {
+      "opcode": "memberField",
+      "blockType": "REPORTER",
+      "text": "member [FIELD]",
+      "ja": "参加者の [FIELD]",
+      "arguments": {
+        "FIELD": {
+          "type": "STRING",
+          "menu": "member"
+        }
+      }
+    },
+    {
+      "opcode": "whenPhase",
+      "blockType": "EVENT",
+      "text": "when connection state changes",
+      "ja": "接続状態が変わったとき",
+      "arguments": {}
+    },
+    {
+      "opcode": "history",
+      "blockType": "REPORTER",
+      "text": "post history JSON",
+      "ja": "発言履歴 JSON",
+      "arguments": {}
+    },
+    {
+      "opcode": "lastError",
+      "blockType": "REPORTER",
+      "text": "last chat error",
+      "ja": "直前のチャットエラー",
+      "arguments": {}
+    },
+    {
+      "opcode": "whenError",
+      "blockType": "EVENT",
+      "text": "when a chat error occurs",
+      "ja": "チャットエラーが発生したとき",
+      "arguments": {}
+    },
+    {
+      "opcode": "bindRoomEvent",
+      "blockType": "COMMAND",
+      "text": "emit [EVENT] on [KIND]",
+      "ja": "[KIND] 時にイベント [EVENT] を送る",
+      "arguments": {
+        "EVENT": {
+          "type": "STRING",
+          "defaultValue": "new"
+        },
+        "KIND": {
+          "type": "STRING",
+          "menu": "kind"
+        }
+      }
     }
-  ]
+  ],
+  "menus": {
+    "member": {
+      "acceptReporters": false,
+      "items": [
+        {
+          "value": "id",
+          "text": "ID",
+          "ja": "ID"
+        },
+        {
+          "value": "name",
+          "text": "name",
+          "ja": "名前"
+        }
+      ]
+    },
+    "count": {
+      "acceptReporters": false,
+      "items": [
+        {
+          "value": "all",
+          "text": "all",
+          "ja": "全員"
+        },
+        {
+          "value": "online",
+          "text": "online",
+          "ja": "オンライン"
+        }
+      ]
+    },
+    "post": {
+      "acceptReporters": false,
+      "items": [
+        {
+          "value": "text",
+          "text": "text",
+          "ja": "本文"
+        },
+        {
+          "value": "sender",
+          "text": "sender",
+          "ja": "送信者"
+        },
+        {
+          "value": "senderId",
+          "text": "sender ID",
+          "ja": "送信者ID"
+        },
+        {
+          "value": "id",
+          "text": "post ID",
+          "ja": "発言ID"
+        },
+        {
+          "value": "seq",
+          "text": "sequence",
+          "ja": "連番"
+        },
+        {
+          "value": "at",
+          "text": "time (ms)",
+          "ja": "時刻 (ms)"
+        }
+      ]
+    },
+    "change": {
+      "acceptReporters": false,
+      "items": [
+        {
+          "value": "joined",
+          "text": "joins",
+          "ja": "入室"
+        },
+        {
+          "value": "left",
+          "text": "leaves",
+          "ja": "退出"
+        }
+      ]
+    },
+    "kind": {
+      "acceptReporters": false,
+      "items": [
+        {
+          "value": "message",
+          "text": "confirmed post",
+          "ja": "発言確定"
+        },
+        {
+          "value": "joined",
+          "text": "join",
+          "ja": "入室"
+        },
+        {
+          "value": "left",
+          "text": "leave",
+          "ja": "退出"
+        },
+        {
+          "value": "phase",
+          "text": "state change",
+          "ja": "状態変化"
+        },
+        {
+          "value": "error",
+          "text": "error",
+          "ja": "エラー"
+        }
+      ]
+    }
+  }
 }
