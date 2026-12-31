@@ -1,0 +1,9 @@
+import { ChatExtension } from './extension.js';
+import type { ProjectChat } from './api.js';
+import type { ExtensionModuleMetadata, ScratchApi } from './runtime-api.js';
+export type * from './api.js';
+export type * from './runtime-api.js';
+export { ChatExtension };
+export declare const bundleModuleMetadata: ExtensionModuleMetadata;
+/** The host owns the provider and registers the extension explicitly. */
+export declare function createExtension(scratch: ScratchApi, api?: ProjectChat): ChatExtension;
