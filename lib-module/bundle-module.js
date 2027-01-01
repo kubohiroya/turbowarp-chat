@@ -14,3 +14,4 @@ export { createProjectChat } from './session.js';
 export { roomCapability } from './transport.js';
 export { projectRelay } from './project-relay.js';
 export { provideProjectChat } from './standalone.js';
+export { provideBrowserProjectChat } from './browser-host.js';

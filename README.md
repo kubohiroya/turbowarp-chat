@@ -22,12 +22,18 @@ Importing the ESM entry performs no registration. A sandboxed standalone script 
 For a standalone catalog installation, configure the trusted host with the project relay and off-stage confirmation controls before loading the extension. Even when unsandboxed execution is allowed, no connection opens until the person confirms. Removing the provider closes the connection and releases subscriptions. To switch endpoints, remove the provider and reload the extension with the new settings. Skip this step for direct ESM registration.
 
 ```ts
-import {provideProjectChat, projectRelay, type ProjectRelayOptions} from '@kubohiroya/turbowarp-chat';
+import {provideBrowserProjectChat} from '@kubohiroya/turbowarp-chat';
+import {Chat} from '@kubohiroya/turbowarp-plus-editor-chat';
 
-export function prepare(runtime: object, options: ProjectRelayOptions) {
-  return provideProjectChat(runtime, {relay: projectRelay(options)});
+export function prepare(runtime: object, controls: HTMLElement,
+  destination: string, collaborationDestination: string) {
+  return provideBrowserProjectChat(runtime, {controls, Chat, destination, collaborationDestination});
 }
 ```
+
+Mount `controls` in the trusted host outside the stage. Select “Review project chat” to check the destination and sharing terms in a separate window. Enter a display name and, for joins, an invitation there. The window uses the document language or `locale`. If blocked, retry or cancel. Only this window displays invitations and admission requests. Closing it cancels or leaves. Call the returned function before unmounting the host. This isolation does not protect against full-screen recording or untrusted scripts.
+
+For custom consent controls, supply `options.confirm` via `provideProjectChat(runtime, {relay: projectRelay(options)})`.
 
 For direct ESM registration, use the following example.
 
@@ -68,7 +74,7 @@ pnpm check
 
 Tests exercise two clients with an [in-memory relay](tests/mock-relay.ts). For the optional VM test set `SCRATCH_VM_PATH` to the scratch-vm root and `LOADER_DIR` to the turbowarp-extension-loader `dist/scratch-vm` directory, then run `node tests/project.vm.mjs`. Verify a real relay, confirmation UI, recording exclusion and distributed HTML separately in the host.
 
-With Plus Editor Chat and Chat UI built, exercise two separate Chromium contexts and a loopback Worker. The test covers cancellation, refusal, admission, equal names, reconnection, two-way messages and leaving. It checks that the stage image is identical before and after showing an invitation in the test host. Verify production controls and the actual recording area separately. Stage recordings may include displayed names and posts.
+With Plus Editor Chat and Chat UI built, exercise two separate Chromium contexts and a loopback Worker. The test covers cancellation, refusal, admission, equal names, reconnection, two-way messages and leaving. The test compares stage images and decoded frames while a separate window shows the invitation. By default it records a canvas. Set `RECORDER_DIR` to the root of a built turbowarp-plus-editor-recorder package to exercise its public `attachRecorder` API and stage recording controls in headless Chromium. Stage recordings may include displayed names and posts.
 
 ```sh
 export PLUS_CHAT_DIR=/path/to/turbowarp-plus-editor-chat
