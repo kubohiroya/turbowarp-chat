@@ -1,8 +1,7 @@
+import { describeExtension, isJapanese, listen, projectBoundaries, projectOpcode, startHats } from '@kubohiroya/turbowarp-runtime-adapter/extension';
+import { eventMenu, eventMenus } from '@kubohiroya/turbowarp-runtime-adapter/ports';
 import { extensionConfig } from './config.js';
 import definitions from './block-definitions.json' with { type: 'json' };
-const symbolsKey = Symbol.for('@kubohiroya/turbowarp-named-values/symbols/v1');
-// VM.clear() disposes targets but reuses registered extensions for the next project.
-const resetEvents = ['PROJECT_STOP_ALL', 'PROJECT_LOADED', 'PROJECT_START', 'RUNTIME_DISPOSED'];
 const hats = {
     message: 'whenPost', joined: 'whenMember', left: 'whenMember', phase: 'whenPhase', error: 'whenError'
 };
@@ -14,6 +13,7 @@ export class ChatExtension {
         this.errors = new WeakMap();
         this.waiting = new Set();
         this.disposed = false;
+        this.stop = () => undefined;
         this.launch = (event) => {
             const runtime = this.scratch.vm?.runtime;
             if (!runtime)
@@ -26,21 +26,7 @@ export class ChatExtension {
                 if (event.kind === 'error')
                     this.errors.set(thread, event.code);
             };
-            // A separate thread per delivery preserves context across overlapping scripts.
-            const engine = runtime.getThreadExecutionPort?.();
-            if (engine && runtime.targets) {
-                for (const target of runtime.targets) {
-                    for (const id of target.blocks?.getScripts() ?? []) {
-                        const block = target.blocks?.getBlock(id);
-                        if (block?.opcode !== opcode || (match && block.fields?.KIND?.value !== match.KIND))
-                            continue;
-                        attach(engine.startScript(id, target));
-                    }
-                }
-            }
-            else {
-                runtime.startHats?.(opcode, match)?.forEach(attach);
-            }
+            startHats(runtime, opcode, match, attach);
             if (event.kind === 'phase' && event.phase === 'out')
                 this.unsubscribe = undefined;
         };
@@ -58,19 +44,16 @@ export class ChatExtension {
             if (this.disposed)
                 return;
             this.disposed = true;
-            const runtime = this.scratch.vm?.runtime;
-            const off = runtime?.off ?? runtime?.removeListener;
-            for (const event of resetEvents)
-                off?.call(runtime, event, this.reset);
+            this.stop();
             this.reset();
             this.api?.dispose();
         };
+        this.menus = eventMenus([{ opcode: this.opcode('menu_events'), field: 'events' }]);
         const runtime = scratch.vm?.runtime;
         if (!runtime || !api)
             return;
         this.listen();
-        for (const event of resetEvents)
-            runtime.on?.(event, this.reset);
+        this.stop = listen(runtime, projectBoundaries(this.reset));
     }
     listen() {
         if (!this.disposed && this.scratch.vm?.runtime) {
@@ -78,42 +61,20 @@ export class ChatExtension {
         }
     }
     opcode(local) {
-        return this.scratch.extensions.projectOpcode?.(local) ?? extensionConfig.id + '_' + local;
+        return projectOpcode(this.scratch, extensionConfig.id, local);
     }
-    get japanese() { return this.scratch.translate.language?.split('-')[0] === 'ja'; }
-    symbols() {
-        const runtime = this.scratch.vm?.runtime;
-        const symbols = runtime && Reflect.get(runtime, symbolsKey);
-        if (symbols?.registerMenu && this.provider !== symbols) {
-            this.provider = symbols;
-            symbols.registerMenu({ opcode: this.opcode('menu_events'), field: 'events', use: 'event' });
-        }
-        return symbols;
-    }
+    get japanese() { return isJapanese(this.scratch); }
     eventMenu() {
-        const symbols = this.symbols();
-        const vm = this.scratch.vm;
-        const target = vm?.editingTarget ?? vm?.runtime.getEditingTarget?.();
-        const items = target && symbols?.menuItems?.(target.id, 'event');
-        return items?.length ? items : [{ text: this.japanese ? 'イベントなし' : '(no events)', value: '' }];
+        this.menus(this.scratch.vm?.runtime);
+        return eventMenu(this.scratch);
     }
     getInfo() {
-        this.symbols();
-        const japanese = this.japanese;
+        this.menus(this.scratch.vm?.runtime);
+        const { japanese } = this;
         return {
-            id: extensionConfig.id,
-            name: japanese ? 'チャット' : this.scratch.translate(definitions.extensionName),
-            docsURI: extensionConfig.docsURI,
-            blockIconURI: extensionConfig.blockIconURI,
+            ...describeExtension(this.scratch, extensionConfig, definitions, 'チャット'),
             menus: Object.fromEntries(Object.entries(definitions.menus).map(([key, menu]) => [key, { ...menu, items: Array.isArray(menu.items)
-                        ? menu.items.map(({ text, ja, value }) => ({ text: japanese ? ja : text, value })) : menu.items }])),
-            blocks: definitions.blocks.map(block => ({
-                opcode: block.opcode,
-                ...(block.blockType === 'EVENT' ? { isEdgeActivated: false } : {}),
-                blockType: this.scratch.BlockType[block.blockType] ?? 'event',
-                text: japanese ? block.ja : this.scratch.translate(block.text),
-                arguments: Object.fromEntries(Object.entries(block.arguments).map(([key, arg]) => [key, { ...arg, type: this.scratch.ArgumentType.STRING }]))
-            }))
+                        ? menu.items.map(({ text, ja, value }) => ({ text: japanese ? ja : text, value })) : menu.items }]))
         };
     }
     hasProvider() { return !!this.api && !this.disposed; }

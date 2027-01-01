@@ -14,7 +14,8 @@ export declare class ChatExtension implements TurboWarpExtension {
     private readonly waiting;
     private unsubscribe;
     private disposed;
-    private provider?;
+    private readonly menus;
+    private stop;
     constructor(scratch: ScratchApi, api?: ProjectChat | undefined);
     private listen;
     private launch;
@@ -22,16 +23,11 @@ export declare class ChatExtension implements TurboWarpExtension {
     dispose: () => void;
     private opcode;
     private get japanese();
-    private symbols;
     eventMenu(): {
         text: string;
         value: string;
     }[];
     getInfo(): {
-        id: string;
-        name: string;
-        docsURI: string;
-        blockIconURI: string;
         menus: {
             [k: string]: {
                 items: string | {
@@ -71,12 +67,15 @@ export declare class ChatExtension implements TurboWarpExtension {
                 acceptReporters: boolean;
             };
         };
+        id: string;
+        name: string;
+        docsURI: string | undefined;
+        blockIconURI: string | undefined;
         blocks: {
             blockType: string;
             text: string;
-            arguments: {
-                [k: string]: any;
-            };
+            arguments: Record<string, import("@kubohiroya/turbowarp-runtime-adapter/extension").DescribedArgument>;
+            branchCount?: number;
             isEdgeActivated?: boolean;
             opcode: string;
         }[];

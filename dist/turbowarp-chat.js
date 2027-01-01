@@ -8,6 +8,109 @@
 (function (Scratch) {
   'use strict';
 
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.0/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/extension.js
+/** For a standalone script, before it registers an extension that cannot work in the sandbox. */
+function requireUnsandboxed({ extensions }, { name, unsandboxed }) {
+	if (unsandboxed && !extensions.unsandboxed) throw new Error(`${name} must run unsandboxed. When TurboWarp asks to load it, choose to run it without the sandbox.`);
+}
+var isJapanese = ({ translate }) => /^ja(?:-|$)/i.test(translate?.language ?? "");
+/** The opcode that a block has in a project, also in a bundle that renames it. */
+var projectOpcode = ({ extensions }, id, opcode) => extensions.projectOpcode?.(opcode) ?? `${id}_${opcode}`;
+/** `getInfo` without the menus, from `extension-config.json` and `block-definitions.json`. */
+function describeExtension(scratch, config, definitions, japaneseName) {
+	const japanese = isJapanese(scratch);
+	const typeIn = (types, type) => types[type];
+	return {
+		id: config.id,
+		name: japanese ? japaneseName : scratch.translate(definitions.extensionName),
+		docsURI: config.docsURI,
+		blockIconURI: config.blockIconURI,
+		blocks: definitions.blocks.map((block) => ({
+			opcode: block.opcode,
+			...block.blockType === "EVENT" ? { isEdgeActivated: false } : {},
+			...block.blockType === "LOOP" ? { branchCount: 1 } : {},
+			blockType: typeIn(scratch.BlockType, block.blockType) ?? block.blockType.toLowerCase(),
+			text: japanese ? block.ja : scratch.translate(block.text),
+			arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, argument]) => [name, {
+				...argument,
+				type: typeIn(scratch.ArgumentType, argument.type)
+			}]))
+		}))
+	};
+}
+/** Listens until the returned function is called. Does nothing without a runtime. */
+function listen(runtime, listeners) {
+	for (const [event, listener] of Object.entries(listeners)) runtime?.on?.(event, listener);
+	return () => {
+		const off = runtime?.off ?? runtime?.removeListener;
+		for (const [event, listener] of Object.entries(listeners)) off?.call(runtime, event, listener);
+	};
+}
+/**
+* For `listen`: when what belongs to one run or one project ends. The VM disposes the runtime for each project, but
+* keeps the extensions for the next one, so this is the time to forget and not to stop listening.
+*/
+var projectBoundaries = (reset) => ({
+	PROJECT_STOP_ALL: reset,
+	PROJECT_START: reset,
+	PROJECT_LOADED: reset,
+	RUNTIME_DISPOSED: reset
+});
+/**
+* Starts the scripts under a hat and gives each thread before it runs. With the Plus VM each delivery has threads of its
+* own, so what belongs to an earlier delivery stays with its scripts; elsewhere a hat that still runs starts again.
+*/
+function startHats(runtime, opcode, fields, attach) {
+	const engine = runtime.getThreadExecutionPort?.();
+	if (!engine || !runtime.targets) {
+		for (const thread of runtime.startHats?.(opcode, fields) ?? []) attach(thread);
+		return;
+	}
+	const wanted = Object.entries(fields ?? {});
+	for (const target of runtime.targets) for (const id of target.blocks?.getScripts() ?? []) {
+		const block = target.blocks?.getBlock(id);
+		if (block?.opcode !== opcode || wanted.some(([name, value]) => block.fields?.[name]?.value !== value)) continue;
+		attach(engine.startScript(id, target));
+	}
+}
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.0/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
+/**
+* How an extension uses the symbols of Named Values and the functions of Named Functions. Those two decide who may use
+* what; nothing here repeats their rules. Ports are looked up at each use, so the order of loading does not matter.
+*/
+var SYMBOLS_PORT = Symbol.for("@kubohiroya/turbowarp-named-values/symbols/v1");
+/** Undefined without Named Values. */
+var symbolsOf = (runtime) => runtime && Reflect.get(runtime, SYMBOLS_PORT);
+/** The events that the sprite in the editor can use, for a dynamic menu. Never empty, as ScratchBlocks needs an item. */
+function eventMenu(scratch) {
+	const { vm } = scratch;
+	const runtime = vm?.runtime;
+	const target = vm?.editingTarget ?? runtime?.getEditingTarget?.();
+	const items = target && symbolsOf(runtime)?.menuItems?.(target.id, "event");
+	return items?.length ? items : [{
+		text: isJapanese(scratch) ? "イベントなし" : "(no events)",
+		value: ""
+	}];
+}
+/**
+* Registers the menus of events once with each Named Values that turns up. Call the returned function whenever the
+* blocks may be shown; it gives the port. The editor then offers to make an event from those menus.
+*/
+function eventMenus(menus, onProvider) {
+	let known;
+	return (runtime) => {
+		const port = symbolsOf(runtime);
+		if (port !== known) {
+			known = port;
+			onProvider?.(port);
+			for (const menu of menus) port?.registerMenu?.({
+				...menu,
+				use: "event"
+			});
+		}
+		return port;
+	};
+}
 // src/config.ts
 var extensionConfig = Object.freeze({
 	id: "kubohiroyachat",
@@ -310,13 +413,6 @@ var block_definitions_default = {
 	}
 };
 // src/extension.ts
-var symbolsKey = Symbol.for("@kubohiroya/turbowarp-named-values/symbols/v1");
-var resetEvents = [
-	"PROJECT_STOP_ALL",
-	"PROJECT_LOADED",
-	"PROJECT_START",
-	"RUNTIME_DISPOSED"
-];
 var hats = {
 	message: "whenPost",
 	joined: "whenMember",
@@ -332,6 +428,7 @@ var ChatExtension = class {
 		this.errors = /* @__PURE__ */ new WeakMap();
 		this.waiting = /* @__PURE__ */ new Set();
 		this.disposed = false;
+		this.stop = () => void 0;
 		this.launch = (event) => {
 			const runtime = this.scratch.vm?.runtime;
 			if (!runtime) return;
@@ -342,13 +439,7 @@ var ChatExtension = class {
 				this.contexts.set(thread, event);
 				if (event.kind === "error") this.errors.set(thread, event.code);
 			};
-			const engine = runtime.getThreadExecutionPort?.();
-			if (engine && runtime.targets) for (const target of runtime.targets) for (const id of target.blocks?.getScripts() ?? []) {
-				const block = target.blocks?.getBlock(id);
-				if (block?.opcode !== opcode || match && block.fields?.KIND?.value !== match.KIND) continue;
-				attach(engine.startScript(id, target));
-			}
-			else runtime.startHats?.(opcode, match)?.forEach(attach);
+			startHats(runtime, opcode, match, attach);
 			if (event.kind === "phase" && event.phase === "out") this.unsubscribe = void 0;
 		};
 		this.reset = () => {
@@ -363,74 +454,44 @@ var ChatExtension = class {
 		this.dispose = () => {
 			if (this.disposed) return;
 			this.disposed = true;
-			const runtime = this.scratch.vm?.runtime;
-			const off = runtime?.off ?? runtime?.removeListener;
-			for (const event of resetEvents) off?.call(runtime, event, this.reset);
+			this.stop();
 			this.reset();
 			this.api?.dispose();
 		};
+		this.menus = eventMenus([{
+			opcode: this.opcode("menu_events"),
+			field: "events"
+		}]);
 		const runtime = scratch.vm?.runtime;
 		if (!runtime || !api) return;
 		this.listen();
-		for (const event of resetEvents) runtime.on?.(event, this.reset);
+		this.stop = listen(runtime, projectBoundaries(this.reset));
 	}
 	listen() {
 		if (!this.disposed && this.scratch.vm?.runtime) this.unsubscribe ?? (this.unsubscribe = this.api?.subscribe(this.launch));
 	}
 	opcode(local) {
-		return this.scratch.extensions.projectOpcode?.(local) ?? extensionConfig.id + "_" + local;
+		return projectOpcode(this.scratch, extensionConfig.id, local);
 	}
 	get japanese() {
-		return this.scratch.translate.language?.split("-")[0] === "ja";
-	}
-	symbols() {
-		const runtime = this.scratch.vm?.runtime;
-		const symbols = runtime && Reflect.get(runtime, symbolsKey);
-		if (symbols?.registerMenu && this.provider !== symbols) {
-			this.provider = symbols;
-			symbols.registerMenu({
-				opcode: this.opcode("menu_events"),
-				field: "events",
-				use: "event"
-			});
-		}
-		return symbols;
+		return isJapanese(this.scratch);
 	}
 	eventMenu() {
-		const symbols = this.symbols();
-		const vm = this.scratch.vm;
-		const target = vm?.editingTarget ?? vm?.runtime.getEditingTarget?.();
-		const items = target && symbols?.menuItems?.(target.id, "event");
-		return items?.length ? items : [{
-			text: this.japanese ? "イベントなし" : "(no events)",
-			value: ""
-		}];
+		this.menus(this.scratch.vm?.runtime);
+		return eventMenu(this.scratch);
 	}
 	getInfo() {
-		this.symbols();
-		const japanese = this.japanese;
+		this.menus(this.scratch.vm?.runtime);
+		const { japanese } = this;
 		return {
-			id: extensionConfig.id,
-			name: japanese ? "チャット" : this.scratch.translate(block_definitions_default.extensionName),
-			docsURI: extensionConfig.docsURI,
-			blockIconURI: extensionConfig.blockIconURI,
+			...describeExtension(this.scratch, extensionConfig, block_definitions_default, "チャット"),
 			menus: Object.fromEntries(Object.entries(block_definitions_default.menus).map(([key, menu]) => [key, {
 				...menu,
 				items: Array.isArray(menu.items) ? menu.items.map(({ text, ja, value }) => ({
 					text: japanese ? ja : text,
 					value
 				})) : menu.items
-			}])),
-			blocks: block_definitions_default.blocks.map((block) => ({
-				opcode: block.opcode,
-				...block.blockType === "EVENT" ? { isEdgeActivated: false } : {},
-				blockType: this.scratch.BlockType[block.blockType] ?? "event",
-				text: japanese ? block.ja : this.scratch.translate(block.text),
-				arguments: Object.fromEntries(Object.entries(block.arguments).map(([key, arg]) => [key, {
-					...arg,
-					type: this.scratch.ArgumentType.STRING
-				}]))
-			}))
+			}]))
 		};
 	}
 	hasProvider() {
@@ -535,7 +596,7 @@ function standalone(scratch) {
 	return extension;
 }
 // src/index.ts
-if (extensionConfig.unsandboxed && !Scratch.extensions.unsandboxed) throw new Error(`${extensionConfig.name} must run unsandboxed.`);
+requireUnsandboxed(Scratch, extensionConfig);
 Scratch.extensions.register(standalone(Scratch));
 
 })(Scratch);
