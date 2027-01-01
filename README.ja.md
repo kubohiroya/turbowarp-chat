@@ -22,12 +22,18 @@ ESM の読込時には拡張を登録しません。単体版をサンドボッ�
 カタログから単体版を追加する場合は、信頼できるホストで次の準備を行います。拡張を読み込む前に、作品専用の中継とステージ外の確認画面を設定してください。非サンドボックス実行を許可しても、本人が参加を確認するまで通信しません。提供元を外すと接続と購読が終了します。接続先を変更するときは提供元を外し、新しい設定で拡張を読み込み直します。ESM で直接登録する場合はこの手順を省きます。
 
 ```ts
-import {provideProjectChat, projectRelay, type ProjectRelayOptions} from '@kubohiroya/turbowarp-chat';
+import {provideBrowserProjectChat} from '@kubohiroya/turbowarp-chat';
+import {Chat} from '@kubohiroya/turbowarp-plus-editor-chat';
 
-export function prepare(runtime: object, options: ProjectRelayOptions) {
-  return provideProjectChat(runtime, {relay: projectRelay(options)});
+export function prepare(runtime: object, controls: HTMLElement,
+  destination: string, collaborationDestination: string) {
+  return provideBrowserProjectChat(runtime, {controls, Chat, destination, collaborationDestination});
 }
 ```
+
+ステージ外のホストに配置した要素を `controls` に渡します。「作品用チャットを確認」を押すと、別のウィンドウで接続先と共有範囲を確認し、表示名と参加時の招待コードを入力できます。表示言語はページの言語または `locale` に従います。開けない場合は再試行かキャンセルを選べます。招待コードの表示と入室審査もこのウィンドウに限ります。閉じると参加を取り消すか退出します。ホストを取り外す前に戻り値の関数を呼んでください。画面全体の録画や信頼できないスクリプトからは保護できません。
+
+独自の同意画面を使う場合は `provideProjectChat(runtime, {relay: projectRelay(options)})` で `options.confirm` を指定します。
 
 ESM で直接登録する例です。
 
@@ -58,7 +64,7 @@ VM は `vm.clear()` 後も登録済みの拡張を再利用します。`RUNTIME_
 
 ## ビルドと検証
 
-Node.js 26 と pnpm 11.28.8 を使用します。単体版、マニフェスト、型定義付きの ESM モジュールを生成します。
+Node.js 26 と pnpm 12.31.0 を使用します。単体版、マニフェスト、型定義付きの ESM モジュールを生成します。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -68,7 +74,7 @@ pnpm check
 
 テストは [模擬中継](tests/mock-relay.ts) で2環境を検証します。実VMの確認は `SCRATCH_VM_PATH` に scratch-vm のルート、`LOADER_DIR` に turbowarp-extension-loader の `dist/scratch-vm` を指定し、`node tests/project.vm.mjs` を実行します。実中継、確認画面、録画除外、配布 HTML との結合はホスト側で別途検証します。
 
-ビルド済みの Plus Editor Chat と Chat UI を指定して、独立した2つの Chromium 環境とループバック上の Worker で単体版を検証できます。確認の取消、招待の拒否・承認、同名参加、再接続、相互送信と退出を確認します。試験用ホストで招待表示前後のステージ画像が一致することも検査します。製品の確認画面と実際の録画範囲は別途検証します。会話本文と表示名はステージに表示すると録画に含まれ得ます。
+ビルド済みの Plus Editor Chat と Chat UI を指定して、独立した2つの Chromium 環境とループバック上の Worker で単体版を検証できます。確認の取消、招待の拒否・承認、同名参加、再接続、相互送信と退出を確認します。別ウィンドウに招待を表示する前後のステージ画像と録画の再生フレームを検査します。既定では canvas を録画します。`RECORDER_DIR` にビルド済みの turbowarp-plus-editor-recorder のルートを指定すると、ヘッドレス Chromium で公開 API の `attachRecorder` から録画画面を開き、同じタブのステージ領域を録画します。会話本文と表示名はステージに表示すると録画に含まれ得ます。
 
 ```sh
 export PLUS_CHAT_DIR=/path/to/turbowarp-plus-editor-chat

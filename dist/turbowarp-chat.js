@@ -8,7 +8,7 @@
 (function (Scratch) {
   'use strict';
 
-// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.0/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/extension.js
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/extension.js
 /** For a standalone script, before it registers an extension that cannot work in the sandbox. */
 function requireUnsandboxed({ extensions }, { name, unsandboxed }) {
 	if (unsandboxed && !extensions.unsandboxed) throw new Error(`${name} must run unsandboxed. When TurboWarp asks to load it, choose to run it without the sandbox.`);
@@ -73,7 +73,7 @@ function startHats(runtime, opcode, fields, attach) {
 		attach(engine.startScript(id, target));
 	}
 }
-// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.0/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
+// node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.7.2/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
 /**
 * How an extension uses the symbols of Named Values and the functions of Named Functions. Those two decide who may use
 * what; nothing here repeats their rules. Ports are looked up at each use, so the order of loading does not matter.

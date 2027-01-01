@@ -12,16 +12,29 @@ const {chromium} = createRequire(import.meta.url)(env.PLAYWRIGHT_PATH || 'playwr
 const {startRelay} = await import(pathToFileURL(resolve(env.PLUS_CHAT_DIR, 'demo/server.js')).href);
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-// Capture a real WebM from the test host's stage canvas. This does not exercise
-// production compositing or screen sharing. Keep the recording in memory.
+// Exercise the recorder's actual tab crop when available, otherwise use a canvas.
 async function startRecording() {
   const stage = document.querySelector('main canvas');
   const draw = stage.getContext('2d');
-  const stream = stage.captureStream(20);
-  const recorder = new window.MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'});
-  const chunks = [];
-  recorder.ondataavailable = e => chunks.push(e.data);
-  const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+  draw.fillStyle = '#404040';
+  draw.fillRect(0,0,stage.width,stage.height);
+  let finish;
+  if (window.recorder) {
+    window.recorder.open();
+  } else {
+    const stream = stage.captureStream(20);
+    const recorder = new window.MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'});
+    const chunks = [];
+    recorder.ondataavailable = e => chunks.push(e.data);
+    const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+    recorder.start();
+    finish = async () => {
+      recorder.stop();
+      await stopped;
+      stream.getTracks().forEach(track => track.stop());
+      return new window.Blob(chunks,{type:'video/webm'});
+    };
+  }
   // Distinct backgrounds prove playback includes both sides of the invitation.
   async function paint(color) {
     draw.fillStyle = color;
@@ -30,20 +43,21 @@ async function startRecording() {
       await new Promise(resolve => window.setTimeout(resolve,80));
     }
   }
-  window.finishRecording = async () => {
-    await paint('#c0c0c0');
-    recorder.stop();
-    await stopped;
-    stream.getTracks().forEach(track => track.stop());
-    const file = new window.Blob(chunks,{type:'video/webm'});
+  window.paintWhileInviting = () => paint('#c0c0c0');
+  window.checkRecording = async url => {
+    const file = url ? await window.fetch(url).then(response => response.blob()) : await finish();
     const video = document.createElement('video');
     video.muted = true;
     video.src = window.URL.createObjectURL(file);
     const frames = [];
     const pixels = stage.cloneNode().getContext('2d',{willReadFrequently:true});
     const frame = () => {
+      // Chromium can capture in CSS or physical pixels. Inspect every source pixel.
+      const {videoWidth:width,videoHeight:height} = video;
+      if (pixels.canvas.width !== width) pixels.canvas.width = width;
+      if (pixels.canvas.height !== height) pixels.canvas.height = height;
       pixels.drawImage(video,0,0);
-      const data = pixels.getImageData(0,0,stage.width,stage.height).data;
+      const data = pixels.getImageData(0,0,width,height).data;
       const expected = data[0] < 128 ? 64 : 192;
       // Allow small codec and YUV conversion differences, but no text or controls.
       const clean = data.every((v,i) => i % 4 === 3 || Math.abs(v - expected) <= 5);
@@ -54,23 +68,24 @@ async function startRecording() {
     try {
       const ended = new Promise((resolve,reject) => {
         video.onended = resolve;
-        video.onerror = () => reject(Error('WebM playback failed'));
+        video.onerror = () => reject(Error('Recording playback failed'));
       });
       await video.play();
       await ended;
+      const scale = video.videoWidth / stage.width;
+      if (![1,2].includes(scale) || scale !== video.videoHeight / stage.height) throw Error('Wrong crop');
       return [...new Set(frames)];
     } finally {
       window.URL.revokeObjectURL(video.src);
     }
   };
-  recorder.start();
   await paint('#404040');
 }
 
 test('two independent standalone clients with off-stage consent and a local Worker', {timeout:60000}, async t => {
   const server = createServer((_, response) => {
     response.setHeader('Content-Type', 'text/html');
-    response.end('<!doctype html><main style="position:relative;width:480px;height:360px;overflow:hidden"><canvas width="480" height="360"></canvas></main><aside></aside>');
+    response.end('<!doctype html><main data-gui-stage style="position:relative;width:480px;height:360px;overflow:hidden;margin-left:650px;background:#404040"><canvas width="480" height="360"></canvas></main><aside></aside>');
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   t.after(() => server.close());
@@ -78,16 +93,21 @@ test('two independent standalone clients with off-stage consent and a local Work
   const {relay, port} = await startRelay(origin, 0, 'required');
   t.after(() => relay.dispose());
   const destination = 'ws://127.0.0.1:' + port;
-  const browser = await chromium.launch({headless:true});
+  const browser = await chromium.launch({headless:true,...(env.RECORDER_DIR ? {
+    channel:'chromium', args:['--auto-accept-this-tab-capture']
+  } : {})});
   t.after(() => browser.close());
   const errors = [];
   async function open() {
     const page = await browser.newPage();
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(10000);
     page.on('pageerror', () => errors.push('page error'));
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.href === origin + '/') return route.continue();
+      if (env.RECORDER_DIR && url.href === origin + '/recorder.js') {
+        return route.fulfill({path:resolve(env.RECORDER_DIR,'dist/index.mjs'),contentType:'text/javascript'});
+      }
       const match = /^\/(client|module)\/([a-z-]+\.(js|json))$/.exec(url.pathname);
       if (url.origin !== origin || !match) {
         errors.push('unexpected request');
@@ -98,7 +118,7 @@ test('two independent standalone clients with off-stage consent and a local Work
     });
     await page.goto(origin);
     await page.evaluate(async destination => {
-      const {provideProjectChat, projectRelay} = await import('/module/bundle-module.js');
+      const {provideBrowserProjectChat} = await import('/module/bundle-module.js');
       const {Chat} = await import('/client/chat.js');
       const stage = document.querySelector('main'), controls = document.querySelector('aside');
       const sockets = window.sockets = [];
@@ -112,35 +132,8 @@ test('two independent standalone clients with off-stage consent and a local Work
           }});
         }
       }
-      // Only these test-host controls know the invitation. Stage blocks cannot supply it.
-      const relay = projectRelay({destination, Chat:LocalChat, confirm(request, signal) {
-        controls.innerHTML = '<p></p><input aria-label="Invitation"><button>Confirm</button><button>Cancel</button>';
-        controls.querySelector('p').textContent = request.destination + ' — Sam, automatic sending, readable history: ' + request.readableHistory;
-        return new Promise(resolve => {
-          signal.addEventListener('abort', () => { controls.replaceChildren(); resolve(null); }, {once:true});
-          const [yes, no] = controls.querySelectorAll('button');
-          no.onclick = () => resolve(null);
-          yes.onclick = () => {
-            const invitation = controls.querySelector('input').value;
-            controls.innerHTML = '<button>Leave</button><output></output><div></div>';
-            controls.querySelector('button').onclick = request.leave;
-            resolve({name:'Sam', invitation,
-              showInvitation(code) { controls.querySelector('output').textContent = code; },
-              review(requests, decide) {
-                const list = controls.querySelector('div');
-                list.replaceChildren();
-                for (const {id} of requests) for (const allow of [false,true]) {
-                  const button = document.createElement('button');
-                  button.textContent = allow ? 'Admit' : 'Deny';
-                  button.onclick = () => decide(id, allow);
-                  list.append(button);
-                }
-              }});
-          };
-        });
-      }});
       const runtime = {startHats:() => []};
-      window.detach = provideProjectChat(runtime,{relay});
+      window.detach = provideBrowserProjectChat(runtime,{destination, Chat:LocalChat, controls});
       window.Scratch = {
         vm:{runtime}, extensions:{unsandboxed:true,register:ext=>{window[ext.getInfo().id] = ext;}},
         renderer:{addOverlay:el=>stage.append(el),removeOverlay:el=>el.remove()},
@@ -154,7 +147,7 @@ test('two independent standalone clients with off-stage consent and a local Work
       const ui = window.ui = window.kubohiroyachatui;
       const util = window.util = {thread:{}};
       ui.createView({VIEW:'class'}, util);
-      ui.showView({VIEW:'class', AREA:'full'}, util);
+
       window.renderPost = ({kind,post}) => {
         if (kind !== 'message') return;
         const args = {VIEW:'class', SPEAKER:post.from.id, NAME:post.from.name, SIDE:post.own ? 'right':'left'};
@@ -169,34 +162,89 @@ test('two independent standalone clients with off-stage consent and a local Work
     return page;
   }
 
-  const a = await open(), b = await open();
+  const a = await open();
   const click = (p, name) => p.getByRole('button',{name,exact:true}).click();
   const result = p => p.evaluate(async () => {
     await window.entered;
     return window.chat.lastError({},window.util);
   });
   await a.evaluate(() => window.enter(true));
+  await a.evaluate(() => {
+    window.popup = window.open;
+    window.open = () => null;
+  });
+  await click(a,'Review project chat');
+  assert.ok((await a.getByRole('status').innerText()).includes('Allow pop-ups'));
+  await a.evaluate(() => { window.open = window.popup; });
   await click(a,'Cancel');
   assert.equal(await result(a),'CANCELLED');
   assert.equal(await a.evaluate(() => window.sockets.length),0);
   await a.evaluate(() => window.enter(true));
-  await click(a,'Confirm');
+  const review = async page => {
+    const [popup] = await Promise.all([page.waitForEvent('popup'),click(page,'Review project chat')]);
+    popup.setDefaultTimeout(5000);
+    const disclosure = await popup.locator('body').innerText();
+    for (const item of [destination,'automatically','500','recorded']) assert.ok(disclosure.includes(item));
+    assert.ok(await popup.getByRole('button',{name:'Confirm'}).isDisabled());
+    await popup.getByLabel('Display name').fill('Sam');
+    return popup;
+  };
+  if (env.RECORDER_DIR) {
+    await a.evaluate(async () => {
+      const {attachRecorder} = await import('/recorder.js');
+      window.recorder = attachRecorder({document,locale:'en'});
+    });
+  }
+  const owner = await review(a);
+  assert.equal(await a.evaluate(() => window.sockets.length),0);
+  await click(owner,'Confirm');
   assert.equal(await result(a),'');
+  await a.bringToFront();
   await a.evaluate(startRecording);
+  if (env.RECORDER_DIR) {
+    await click(a,'Stage');
+    await click(a,'Start recording');
+    await a.getByText(/^1s$/).waitFor();
+  }
   const clip = () => a.locator('main').screenshot();
   const before = await clip();
   await a.evaluate(() => window.chat.showInvitation({},window.util));
-  const code = await a.locator('output').innerText();
+  const code = await owner.locator('output').innerText();
   assert.ok(code.startsWith('tw-project-v1:'));
   assert.deepEqual(await clip(),before);
-  await a.locator('output').waitFor({state:'visible'});
-  assert.deepEqual(await a.evaluate(() => window.finishRecording()),[64,192]);
-  assert.ok((await a.locator('output').innerText()) === code);
+  assert.ok(!(await a.locator('body').innerText()).includes(code));
+  assert.equal(await a.locator('output').count(),0);
+  await owner.locator('output').waitFor({state:'visible'});
+  await a.evaluate(() => window.paintWhileInviting());
+  let url;
+  if (env.RECORDER_DIR) {
+    await click(a,'Stop recording');
+    url = await a.getByRole('link',{name:'Save'}).getAttribute('href');
+    assert.ok(url.startsWith('blob:'));
+  }
+  assert.deepEqual(await a.evaluate(url => window.checkRecording(url),url),[64,192]);
+  if (env.RECORDER_DIR) await a.evaluate(() => window.recorder.dispose());
+  assert.ok((await owner.locator('output').innerText()) === code);
+  await click(owner,'Hide invitation');
+  assert.equal(await owner.locator('output').count(),0);
+  const b = await open();
+  await b.evaluate(() => window.enter(false));
+  const refused = await review(b);
+  await refused.close();
+  assert.equal(await result(b),'CANCELLED');
+  assert.equal(await b.evaluate(() => window.sockets.length),0);
+  await b.evaluate(() => window.enter(false));
+  const invalid = await review(b);
+  await invalid.getByLabel('Invitation').fill('https://editor.example/#twPlusChat=ignored');
+  await click(invalid,'Confirm');
+  assert.equal(await result(b),'DENIED');
+  assert.equal(await b.evaluate(() => window.sockets.length),0);
   for (const allow of [false,true]) {
     await b.evaluate(() => window.enter(false));
-    await b.getByLabel('Invitation').fill(code);
-    await click(b,'Confirm');
-    await click(a,allow ? 'Admit':'Deny');
+    const guest = await review(b);
+    await guest.getByLabel('Invitation').fill(code);
+    await click(guest,'Confirm');
+    await click(owner,allow ? 'Admit':'Deny');
     assert.equal(await result(b),allow ? '' : 'DENIED');
   }
   const members = await b.evaluate(() => JSON.parse(window.chat.members()));
@@ -213,6 +261,7 @@ test('two independent standalone clients with off-stage consent and a local Work
   for (const page of [a,b]) {
     await page.waitForFunction(() => window.chat.api.history().length === 3);
     assert.deepEqual(await page.evaluate(() => {
+      window.ui.showView({VIEW:'class',AREA:'full'},window.util);
       for (const post of window.chat.api.history()) window.renderPost({kind:'message',post});
       return JSON.parse(window.ui.history({VIEW:'class'},window.util)).entries.map(e=>e.line.text);
     }),['Hello','Again','<img src="ignored">']);
@@ -222,7 +271,9 @@ test('two independent standalone clients with off-stage consent and a local Work
   }
   await click(b,'Leave');
   await a.waitForFunction(() => window.chat.count({MODE:'all'}) === 1);
+  const closed = owner.waitForEvent('close');
   await a.evaluate(() => window.detach());
+  await closed;
   for (const p of [a,b]) {
     await p.waitForFunction(() => window.sockets.every(s => s.readyState === WebSocket.CLOSED));
     assert.equal(await p.locator('aside').innerText(),'');
