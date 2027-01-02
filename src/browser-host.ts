@@ -15,6 +15,8 @@ const copy = {
     open: 'Review project chat', cancel: 'Cancel', confirm: 'Confirm', leave: 'Leave',
     create: 'Create a project room', join: 'Join a project room', name: 'Display name',
     invite: 'Invitation', admit: 'Admit', deny: 'Deny', hide: 'Hide invitation',
+    recording: 'Recording in progress. Stage names and messages may be included.',
+    sharing: 'Participants and the relay receive the recording status of connected recorders.',
     blocked: 'Allow pop-ups to review this request, or cancel.',
     notice: (count: number) => 'Participants receive the room title, names, participant IDs, presence, messages and times. The project can send automatically and read member details and the last ' + count + ' messages since joining. Leaving clears local chat history. Participants and the project may keep copies. Names and posts shown on stage may be recorded. Keep invitations private. Closing this window leaves the room.'
   },
@@ -22,6 +24,8 @@ const copy = {
     open: '作品用チャットを確認', cancel: 'キャンセル', confirm: '同意して接続', leave: '退出',
     create: '作品用の部屋を作る', join: '作品用の部屋に参加する', name: '表示名',
     invite: '招待コード', admit: '承認', deny: '拒否', hide: '招待コードを隠す',
+    recording: '録画中です。ステージ上の表示名と発言が映ることがあります。',
+    sharing: '連携する録画機能の録画状態を参加者と中継に知らせます。',
     blocked: 'ポップアップを許可してもう一度確認するか、キャンセルしてください。',
     notice: (count: number) => '部屋名、表示名、参加者 ID、参加状態、発言と時刻を参加者と共有します。作品は自動送信でき、参加者情報と参加後の直近' + count + '件の発言を読めます。退出すると手元のチャット履歴は消えます。参加者や作品が複製を保存する場合があります。ステージに表示した名前と発言が録画に残ることがあります。招待コードは公開しないでください。この画面を閉じると退出します。'
   }
@@ -79,7 +83,7 @@ function confirmInWindow(options: BrowserChatOptions, request: Confirmation, sig
       const endpoint = page.createElement('strong');
       endpoint.textContent = request.destination;
       const notice = page.createElement('p');
-      notice.textContent = text.notice(request.readableHistory);
+      notice.textContent = text.notice(request.readableHistory) + ' ' + text.sharing;
       page.body.append(heading, endpoint);
       if (request.title) {
         const title = page.createElement('bdi');
@@ -105,13 +109,19 @@ function confirmInWindow(options: BrowserChatOptions, request: Confirmation, sig
         const code = invitation?.value.trim();
         name.value = '';
         if (invitation) invitation.value = '';
+        const recording = page.createElement('p');
+        recording.setAttribute('role', 'status');
         const requests = page.createElement('div');
         const secret = page.createElement('div');
         const leave = button(page, text.leave, request.leave);
-        page.body.replaceChildren(heading, endpoint, leave, secret, requests);
-        panel.replaceChildren(open, button(doc, text.leave, request.leave));
+        page.body.replaceChildren(heading, endpoint, recording, leave, secret, requests);
+        panel.replaceChildren(open, button(doc, text.leave, request.leave), status);
         resolve({
           name: guest, ...(code ? {invitation: code} : {}),
+          showRecording(active) {
+            if (signal.aborted || popup?.closed) return;
+            recording.textContent = status.textContent = active ? text.recording : '';
+          },
           showInvitation(value) {
             if (signal.aborted || popup?.closed) return;
             const output = page.createElement('output');

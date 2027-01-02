@@ -62,6 +62,18 @@ The trusted host's `confirm(request, signal)` returns `null` or a [ProjectApprov
 
 The VM retains registered extensions across `vm.clear()`. On `RUNTIME_DISPOSED`, clear the current project's state and keep the VM listeners active. Call `extension.dispose()` when detaching the extension or shutting down the host.
 
+### Recording notices
+
+A host using Recorder can supply `recording: recorderHandle.recording` to `provideBrowserProjectChat`. Use a compatible Plus Editor Chat client and dedicated project relay. A host that asks for recording support refuses to join through older versions. The current recording state is sent again on reconnection. While any participant reports recording, compatible hosts show a notice in both the confirmation window and the off-stage controls. The relay and members see the status. Project-visible members, history and notifications omit it. External recorders and unsupported clients cannot be detected.
+
+For the [project switching test](tests/editor.browser.mjs), serve the official Plus Editor build locally and supply the built packages. Two browser contexts and a loopback Worker exercise consent, message delivery to Events and cleanup on stop, green flag and project change. The test configures the host explicitly. Product defaults stay unchanged.
+
+```sh
+SITE=http://127.0.0.1:8975/turbowarp-plus-editor/ PLUS_CHAT_DIR=/path/to/turbowarp-plus-editor-chat \
+  EVENTS_DIR=/path/to/turbowarp-events NAMED_VALUES_DIR=/path/to/turbowarp-named-values \
+  PLAYWRIGHT_PATH=/path/to/node_modules/playwright node --test tests/editor.browser.mjs
+```
+
 ## Build and test
 
 Use Node.js 26 and pnpm 12.31.0. The build produces the standalone extension, its manifest, and the typed ESM entry in `lib-module/`.

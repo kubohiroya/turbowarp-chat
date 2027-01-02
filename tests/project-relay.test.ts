@@ -70,3 +70,27 @@ describe('project-only relay boundary', () => {
     expect(started).not.toHaveBeenCalled();
   });
 });
+
+describe('recording status', () => {
+  it('refuses a connection if the host requests notices but the relay lacks support', async () => {
+    const {options, confirm, approve} = setup();
+    const recording = {active: () => true, subscribe: vi.fn(() => vi.fn())};
+    const leave = vi.fn();
+    confirm.mockResolvedValueOnce(approve(''));
+    const relay = projectRelay({...options,recording,Chat:class extends options.Chat {
+      private notify = () => {};
+      subscribe(fn: () => void) { this.notify = fn; return () => {}; }
+      create() { this.notify(); }
+      snapshot() {
+        return {phase:'in' as const, encrypted:true, self:'one',
+          members:[{id:'one',name:'Sam',online:true}], knocks:[], messages:[], pending:[]};
+      }
+      leave() { leave(); }
+    }});
+    const api = createProjectChat({relay});
+    expect(await api.create('Class',signal)).toEqual({ok:false,code:'REFUSED'});
+    expect(api.phase()).toBe('out');
+    expect(recording.subscribe).not.toHaveBeenCalled();
+    expect(leave).toHaveBeenCalledOnce();
+  });
+});

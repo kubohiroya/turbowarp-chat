@@ -14,6 +14,7 @@ interface Client {
     invitation(): string | undefined;
     admit(id: string): void;
     deny(id: string): void;
+    setRecording?(active: boolean): boolean;
     say(text: string): boolean;
     subscribe(fn: () => void): () => void;
     snapshot(): {
@@ -21,7 +22,10 @@ interface Client {
         self?: string;
         refusal?: string;
         encrypted?: boolean;
-        members: readonly Member[];
+        recordingSupported?: true;
+        members: readonly (Member & {
+            recording?: true;
+        })[];
         knocks: readonly Knock[];
         messages: readonly (RelayMessage & {
             unreadable?: boolean;
@@ -38,12 +42,18 @@ export interface ProjectApproval {
     name: string;
     invitation?: string;
     showInvitation(code: string): void;
+    /** Only host controls receive recording status. Never pass it to project scripts. */
+    showRecording?(active: boolean): void;
     /** Replace the pending requests displayed outside the stage, including when empty. */
     review(requests: readonly Knock[], decide: (id: string, allow: boolean) => void): void;
 }
 export interface ProjectRelayOptions {
     destination: string;
     collaborationDestination?: string;
+    recording?: {
+        active(): boolean;
+        subscribe(listener: (active: boolean) => void): () => void;
+    };
     Chat: new (options: {
         relay: string;
     }) => Client;
