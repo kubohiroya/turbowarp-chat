@@ -101,3 +101,9 @@ To roll back, call `dispose()` before restoring host configuration, wiring and p
 [#442](https://github.com/kubohiroya/turbowarp-plus-packages/issues/442) · [#437](https://github.com/kubohiroya/turbowarp-plus-packages/issues/437) · [#440](https://github.com/kubohiroya/turbowarp-plus-packages/issues/440) · [#461](https://github.com/kubohiroya/turbowarp-plus-packages/issues/461) · [#447](https://github.com/kubohiroya/turbowarp-plus-packages/issues/447)
 
 Build tooling adapted from [turbowarp-extension-template 0.13.5](https://github.com/kubohiroya/turbowarp-extension-template/tree/57bc0de6de4babb5211cc14da9110bed00e1c2a5). [MPL-2.0](LICENSE).
+
+### Registration in Plus Editor
+
+Call `installEditorProjectChat(runtime, {document, Chat, destination, collaborationDestination, recording, events, locale})` before loading extensions and invoke the returned disposer on teardown. Omit registration in builds without a dedicated relay. The collaboration endpoint is rejected. Registration does not connect. Choose **Review project chat**, check the destination and sharing information in a separate window and choose **Confirm** to connect. The recording port shares activity only. Disposal leaves the room, closes the window and removes the controls.
+
+For the coexistence test, build Plus Editor Chat and run `node scripts/build.ts --test-page` in Co-Creation. Set `CO_CREATION_DIR` and `PLUS_CHAT_DIR` to their absolute paths, then run `node --test tests/co-creation.browser.mjs` here. Two people edit across four tabs. Stopping the project leaves its chat while subsequent edits still converge.
