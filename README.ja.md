@@ -101,3 +101,9 @@ PLAYWRIGHT_PATH=/path/to/playwright node --test tests/standalone.browser.mjs
 [#442](https://github.com/kubohiroya/turbowarp-plus-packages/issues/442) · [#437](https://github.com/kubohiroya/turbowarp-plus-packages/issues/437) · [#440](https://github.com/kubohiroya/turbowarp-plus-packages/issues/440) · [#461](https://github.com/kubohiroya/turbowarp-plus-packages/issues/461) · [#447](https://github.com/kubohiroya/turbowarp-plus-packages/issues/447)
 
 ビルド構成は [turbowarp-extension-template 0.13.5](https://github.com/kubohiroya/turbowarp-extension-template/tree/57bc0de6de4babb5211cc14da9110bed00e1c2a5) を基にしています。[MPL-2.0](LICENSE) で提供します。
+
+### Plus Editor からの登録
+
+ホストは拡張を読み込む前に `installEditorProjectChat(runtime, {document, Chat, destination, collaborationDestination, recording, events, locale})` を呼び、終了時に戻り値を呼びます。専用中継を指定しないビルドでは登録しません。共同編集と同じ接続先は拒否します。参加要求はメイン画面で「作品用チャットを確認」を選び、別窓で接続先と共有範囲を確認し「同意して接続」を押した後に初めて通信します。録画状態の連携にはメディアを渡しません。登録を取り消すと退出して確認窓を閉じ、ボタンを取り除きます。
+
+共同編集との併用試験は Co-Creation の `node scripts/build.ts --test-page` と Plus Editor Chat のビルド後に、各リポジトリの絶対パスを `CO_CREATION_DIR`、`PLUS_CHAT_DIR` に設定し、ここで `node --test tests/co-creation.browser.mjs` を実行します。2人4タブで編集し、作品停止時に作品側だけ退出して、その後も編集結果が同期することを確認します。

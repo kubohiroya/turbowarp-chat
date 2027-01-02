@@ -87,7 +87,8 @@ test('two independent standalone clients with off-stage consent and a local Work
     response.setHeader('Content-Type', 'text/html');
     const imports = Object.fromEntries(['extension','ports'].map(name =>
       ['@kubohiroya/turbowarp-runtime-adapter/' + name, '/adapter/' + name + '.js']));
-    response.end('<!doctype html><script type="importmap">' + JSON.stringify({imports}) + '</script><main data-gui-stage style="position:relative;width:480px;height:360px;overflow:hidden;margin-left:650px;background:#404040"><canvas width="480" height="360"></canvas></main><aside></aside>');
+    imports['@kubohiroya/webrtc-group-chat/shared'] = '/shared/shared.js';
+    response.end('<!doctype html><script type="importmap">' + JSON.stringify({imports}) + '</script><main data-gui-stage style="position:relative;width:480px;height:360px;overflow:hidden;margin-left:650px;background:#404040"><canvas width="480" height="360"></canvas></main>');
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   t.after(() => server.close());
@@ -114,6 +115,10 @@ test('two independent standalone clients with off-stage consent and a local Work
         return route.fulfill({path:resolve(root,'node_modules/@kubohiroya/turbowarp-runtime-adapter/dist', url.pathname.slice(9)),
           contentType:'text/javascript'});
       }
+      if (url.origin === origin && /^\/shared\/[a-z-]+\.js$/.test(url.pathname)) {
+        return route.fulfill({path:resolve(env.PLUS_CHAT_DIR,'node_modules/@kubohiroya/webrtc-group-chat/dist',url.pathname.slice(8)),
+          contentType:'text/javascript'});
+      }
       const match = /^\/(client|module)\/([a-z-]+\.(js|json))$/.exec(url.pathname);
       if (url.origin !== origin || !match) {
         errors.push('unexpected request');
@@ -124,9 +129,9 @@ test('two independent standalone clients with off-stage consent and a local Work
     });
     await page.goto(origin);
     await page.evaluate(async destination => {
-      const {provideBrowserProjectChat} = await import('/module/bundle-module.js');
+      const {installEditorProjectChat} = await import('/module/bundle-module.js');
       const {Chat} = await import('/client/chat.js');
-      const stage = document.querySelector('main'), controls = document.querySelector('aside');
+      const stage = document.querySelector('main');
       const sockets = window.sockets = [];
       class LocalChat extends Chat {
         constructor(options) {
@@ -152,7 +157,7 @@ test('two independent standalone clients with off-stage consent and a local Work
         active: () => active,
         subscribe(fn) { watchers.add(fn); return () => watchers.delete(fn); }
       };
-      window.detach = provideBrowserProjectChat(runtime,{destination, Chat:LocalChat, controls, recording});
+      window.detach = installEditorProjectChat(runtime,{destination, Chat:LocalChat, document, recording});
       window.Scratch = {
         vm:{runtime}, extensions:{unsandboxed:true,register:ext=>{window[ext.getInfo().id] = ext;}},
         renderer:{addOverlay:el=>stage.append(el),removeOverlay:el=>el.remove()},
@@ -331,7 +336,7 @@ test('two independent standalone clients with off-stage consent and a local Work
   await closed;
   for (const p of [a,b]) {
     await p.waitForFunction(() => window.sockets.every(s => s.readyState === WebSocket.CLOSED));
-    assert.equal(await p.locator('aside').innerText(),'');
+    assert.equal(await p.locator('[data-project-chat] > *').count(),0);
     assert.equal(await p.evaluate(() => window.watchers.size),0);
     assert.equal(await p.evaluate(() => window.chat.history()),'[]');
   }

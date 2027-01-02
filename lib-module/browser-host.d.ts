@@ -8,3 +8,7 @@ export interface BrowserChatOptions extends Omit<ProjectRelayOptions, 'confirm'>
 }
 /** Install the trusted, opt-in project relay before the standalone extension loads. */
 export declare function provideBrowserProjectChat(runtime: object, options: BrowserChatOptions): () => void;
+/** A build-time endpoint is required. Register before any SB3 can load the standalone script. */
+export declare function installEditorProjectChat(runtime: object, options: Omit<BrowserChatOptions, 'controls'> & {
+    document: Document;
+}): () => void;

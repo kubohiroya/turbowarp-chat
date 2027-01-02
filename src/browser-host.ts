@@ -176,3 +176,16 @@ export function provideBrowserProjectChat(runtime: object, options: BrowserChatO
   const relay = projectRelay({...options, confirm: (request, signal) => confirmInWindow(options, request, signal)});
   return provideProjectChat(runtime, {relay, ...(options.events ? {events: options.events} : {})});
 }
+
+/** A build-time endpoint is required. Register before any SB3 can load the standalone script. */
+export function installEditorProjectChat(runtime: object, options: Omit<BrowserChatOptions, 'controls'> & {document: Document}) {
+  const controls = options.document.createElement('aside');
+  controls.dataset.projectChat = '';
+  controls.style.cssText = 'position:fixed;left:8px;top:56px;max-width:calc(100vw - 16px);z-index:10000;background:white;color:#222;font:14px/1.5 system-ui';
+  const revoke = provideBrowserProjectChat(runtime, {...options, controls});
+  options.document.body.append(controls);
+  return () => {
+    revoke();
+    controls.remove();
+  };
+}
