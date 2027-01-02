@@ -11,11 +11,13 @@ interface Client {
   invitation(): string | undefined;
   admit(id: string): void;
   deny(id: string): void;
+  setRecording?(active: boolean): boolean;
   say(text: string): boolean;
   subscribe(fn: () => void): () => void;
   snapshot(): {
     phase: Phase; self?: string; refusal?: string; encrypted?: boolean;
-    members: readonly Member[]; knocks: readonly Knock[];
+    recordingSupported?: true;
+    members: readonly (Member & {recording?: true})[]; knocks: readonly Knock[];
     messages: readonly (RelayMessage & {unreadable?: boolean})[];
     pending: readonly {id: string; rejected: boolean}[];
   };
@@ -27,6 +29,8 @@ export interface ProjectApproval {
   name: string;
   invitation?: string;
   showInvitation(code: string): void;
+  /** Only host controls receive recording status. Never pass it to project scripts. */
+  showRecording?(active: boolean): void;
   /** Replace the pending requests displayed outside the stage, including when empty. */
   review(requests: readonly Knock[], decide: (id: string, allow: boolean) => void): void;
 }
@@ -34,6 +38,10 @@ export interface ProjectApproval {
 export interface ProjectRelayOptions {
   destination: string;
   collaborationDestination?: string;
+  recording?: {
+    active(): boolean;
+    subscribe(listener: (active: boolean) => void): () => void;
+  };
   Chat: new (options: {relay: string}) => Client;
   /** Supply trusted off-stage controls and remove them when the signal aborts. */
   confirm(request: Confirmation, signal: AbortSignal): Promise<ProjectApproval | null>;
@@ -63,7 +71,7 @@ export function projectRelay(options: ProjectRelayOptions): NonNullable<ChatHost
       if (!fits(name, limits.name) || (request.action === 'join' && !encryptedCode.test(invitation))) {
         return {scope: 'project', connection: denied};
       }
-      const connection = connect(new Chat({relay: destination}), request, approval, name, invitation, prefix);
+      const connection = connect(new Chat({relay: destination}), request, approval, name, invitation, prefix, options.recording);
       return {scope: 'project', connection};
     }
   };
@@ -75,7 +83,7 @@ const denied: ProjectConnection = {
 };
 
 function connect(client: Client, request: Confirmation, approval: ProjectApproval,
-  name: string, invitation: string, prefix: string): ProjectConnection {
+  name: string, invitation: string, prefix: string, recording: ProjectRelayOptions['recording']): ProjectConnection {
   let closed = false;
   let phase: Phase = 'connecting';
   let last = 0;
@@ -83,6 +91,8 @@ function connect(client: Client, request: Confirmation, approval: ProjectApprova
   let previousMembers: readonly Member[] | undefined;
   let previousKnocks: readonly Knock[] | undefined;
   const ids = new Map<string, string>();
+  let stopRecording: (() => void) | undefined;
+  let recordingShown = false;
 
   function sync(receive: (frame: Frame) => void) {
     if (closed) return;
@@ -98,6 +108,20 @@ function connect(client: Client, request: Confirmation, approval: ProjectApprova
     if (phase !== 'in') return;
     const {self, members, knocks} = state;
     if (!self || !state.encrypted) return receive({type: 'refused', code: 'wrong-mode'});
+    if (recording && previous !== 'in') {
+      if (!state.recordingSupported || !client.setRecording) return receive({type: 'refused', code: 'wrong-mode'});
+      // Notify the new socket even if recording started before joining or while reconnecting.
+      const publish = (active: boolean) => {
+        if (!closed && phase === 'in') client.setRecording!(active);
+      };
+      stopRecording ??= recording.subscribe(publish);
+      if (recording.active()) publish(true);
+    }
+    const active = members.some(member => member.online && member.recording === true);
+    if (active !== recordingShown) {
+      recordingShown = active;
+      approval.showRecording?.(active);
+    }
     const changed = previousMembers !== members;
     previousMembers = members;
     const messages: RelayMessage[] = [];
@@ -159,8 +183,10 @@ function connect(client: Client, request: Confirmation, approval: ProjectApprova
       if (closed) return;
       closed = true;
       unsubscribe?.();
-      ids.clear();
-      try { client.leave(); } finally { client.dispose(); }
+      try { stopRecording?.(); } finally {
+        ids.clear();
+        try { client.leave(); } finally { client.dispose(); }
+      }
     }
   };
 }

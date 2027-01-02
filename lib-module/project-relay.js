@@ -24,7 +24,7 @@ export function projectRelay(options) {
             if (!fits(name, limits.name) || (request.action === 'join' && !encryptedCode.test(invitation))) {
                 return { scope: 'project', connection: denied };
             }
-            const connection = connect(new Chat({ relay: destination }), request, approval, name, invitation, prefix);
+            const connection = connect(new Chat({ relay: destination }), request, approval, name, invitation, prefix, options.recording);
             return { scope: 'project', connection };
         }
     };
@@ -33,7 +33,7 @@ const denied = {
     start: receive => receive({ type: 'refused', code: 'denied' }),
     resume() { }, say: () => false, showInvitation() { }, close() { }
 };
-function connect(client, request, approval, name, invitation, prefix) {
+function connect(client, request, approval, name, invitation, prefix, recording) {
     let closed = false;
     let phase = 'connecting';
     let last = 0;
@@ -41,6 +41,8 @@ function connect(client, request, approval, name, invitation, prefix) {
     let previousMembers;
     let previousKnocks;
     const ids = new Map();
+    let stopRecording;
+    let recordingShown = false;
     function sync(receive) {
         if (closed)
             return;
@@ -61,6 +63,23 @@ function connect(client, request, approval, name, invitation, prefix) {
         const { self, members, knocks } = state;
         if (!self || !state.encrypted)
             return receive({ type: 'refused', code: 'wrong-mode' });
+        if (recording && previous !== 'in') {
+            if (!state.recordingSupported || !client.setRecording)
+                return receive({ type: 'refused', code: 'wrong-mode' });
+            // Notify the new socket even if recording started before joining or while reconnecting.
+            const publish = (active) => {
+                if (!closed && phase === 'in')
+                    client.setRecording(active);
+            };
+            stopRecording ?? (stopRecording = recording.subscribe(publish));
+            if (recording.active())
+                publish(true);
+        }
+        const active = members.some(member => member.online && member.recording === true);
+        if (active !== recordingShown) {
+            recordingShown = active;
+            approval.showRecording?.(active);
+        }
         const changed = previousMembers !== members;
         previousMembers = members;
         const messages = [];
@@ -140,12 +159,17 @@ function connect(client, request, approval, name, invitation, prefix) {
                 return;
             closed = true;
             unsubscribe?.();
-            ids.clear();
             try {
-                client.leave();
+                stopRecording?.();
             }
             finally {
-                client.dispose();
+                ids.clear();
+                try {
+                    client.leave();
+                }
+                finally {
+                    client.dispose();
+                }
             }
         }
     };

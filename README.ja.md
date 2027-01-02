@@ -62,6 +62,18 @@ ESM の `projectRelay({destination, collaborationDestination, Chat, confirm})` �
 
 VM は `vm.clear()` 後も登録済みの拡張を再利用します。`RUNTIME_DISPOSED` では作品ごとの状態を破棄し、VM の購読は維持します。拡張の取り外しやホストの終了時に `extension.dispose()` を呼び出してください。
 
+### 参加者への録画通知
+
+Recorder を併用するホストは `provideBrowserProjectChat` のオプションに `recording: recorderHandle.recording` を指定します。対応する Plus Editor Chat のクライアントと作品専用中継を使用してください。旧版と組み合わせると、録画連携を設定した側は入室できません。再接続時も録画中なら状態を送り直します。参加中の誰かが録画している間、対応するホストの確認画面とステージ外の操作欄に知らせます。中継と参加者には録画状態が伝わります。作品の参加者一覧、発言履歴、通知データには加えません。外部の録画や非対応クライアントの録画は検知できません。
+
+[作品切替の試験](tests/editor.browser.mjs) では、公式 Plus Editor ビルドをローカルで配信し、各パッケージのビルドを指定します。ループバックの Worker と独立した2画面で、参加確認、発言のイベント配送、全停止・緑の旗・作品切替時の解除を確認します。テスト用のホストが接続先を明示設定します。製品の既定接続先は変更しません。
+
+```sh
+SITE=http://127.0.0.1:8975/turbowarp-plus-editor/ PLUS_CHAT_DIR=/path/to/turbowarp-plus-editor-chat \
+  EVENTS_DIR=/path/to/turbowarp-events NAMED_VALUES_DIR=/path/to/turbowarp-named-values \
+  PLAYWRIGHT_PATH=/path/to/node_modules/playwright node --test tests/editor.browser.mjs
+```
+
 ## ビルドと検証
 
 Node.js 26 と pnpm 12.31.0 を使用します。単体版、マニフェスト、型定義付きの ESM モジュールを生成します。

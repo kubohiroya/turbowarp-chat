@@ -85,7 +85,9 @@ async function startRecording() {
 test('two independent standalone clients with off-stage consent and a local Worker', {timeout:60000}, async t => {
   const server = createServer((_, response) => {
     response.setHeader('Content-Type', 'text/html');
-    response.end('<!doctype html><main data-gui-stage style="position:relative;width:480px;height:360px;overflow:hidden;margin-left:650px;background:#404040"><canvas width="480" height="360"></canvas></main><aside></aside>');
+    const imports = Object.fromEntries(['extension','ports'].map(name =>
+      ['@kubohiroya/turbowarp-runtime-adapter/' + name, '/adapter/' + name + '.js']));
+    response.end('<!doctype html><script type="importmap">' + JSON.stringify({imports}) + '</script><main data-gui-stage style="position:relative;width:480px;height:360px;overflow:hidden;margin-left:650px;background:#404040"><canvas width="480" height="360"></canvas></main><aside></aside>');
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   t.after(() => server.close());
@@ -107,6 +109,10 @@ test('two independent standalone clients with off-stage consent and a local Work
       if (url.href === origin + '/') return route.continue();
       if (env.RECORDER_DIR && url.href === origin + '/recorder.js') {
         return route.fulfill({path:resolve(env.RECORDER_DIR,'dist/index.mjs'),contentType:'text/javascript'});
+      }
+      if (url.origin === origin && /^\/adapter\/(extension|ports)\.js$/.test(url.pathname)) {
+        return route.fulfill({path:resolve(root,'node_modules/@kubohiroya/turbowarp-runtime-adapter/dist', url.pathname.slice(9)),
+          contentType:'text/javascript'});
       }
       const match = /^\/(client|module)\/([a-z-]+\.(js|json))$/.exec(url.pathname);
       if (url.origin !== origin || !match) {
@@ -132,8 +138,21 @@ test('two independent standalone clients with off-stage consent and a local Work
           }});
         }
       }
-      const runtime = {startHats:() => []};
-      window.detach = provideBrowserProjectChat(runtime,{destination, Chat:LocalChat, controls});
+      const listeners = new window.EventTarget();
+      const runtime = {
+        on:(kind,fn) => listeners.addEventListener(kind,fn),
+        off:(kind,fn) => listeners.removeEventListener(kind,fn),
+        startHats:() => []
+      };
+      window.boundary = kind => listeners.dispatchEvent(new window.Event(kind));
+      const watchers = window.watchers = new Set();
+      let active = false;
+      window.record = next => { active = next; for (const fn of watchers) fn(next); };
+      const recording = {
+        active: () => active,
+        subscribe(fn) { watchers.add(fn); return () => watchers.delete(fn); }
+      };
+      window.detach = provideBrowserProjectChat(runtime,{destination, Chat:LocalChat, controls, recording});
       window.Scratch = {
         vm:{runtime}, extensions:{unsandboxed:true,register:ext=>{window[ext.getInfo().id] = ext;}},
         renderer:{addOverlay:el=>stage.append(el),removeOverlay:el=>el.remove()},
@@ -193,6 +212,7 @@ test('two independent standalone clients with off-stage consent and a local Work
     await a.evaluate(async () => {
       const {attachRecorder} = await import('/recorder.js');
       window.recorder = attachRecorder({document,locale:'en'});
+      window.recorder.recording.subscribe(window.record);
     });
   }
   const owner = await review(a);
@@ -205,6 +225,7 @@ test('two independent standalone clients with off-stage consent and a local Work
     await click(a,'Stage');
     await click(a,'Start recording');
     await a.getByText(/^1s$/).waitFor();
+    await owner.getByText(/Recording in progress/).waitFor();
   }
   const clip = () => a.locator('main').screenshot();
   const before = await clip();
@@ -219,6 +240,7 @@ test('two independent standalone clients with off-stage consent and a local Work
   let url;
   if (env.RECORDER_DIR) {
     await click(a,'Stop recording');
+    await owner.getByText(/Recording in progress/).waitFor({state:'hidden'});
     url = await a.getByRole('link',{name:'Save'}).getAttribute('href');
     assert.ok(url.startsWith('blob:'));
   }
@@ -239,9 +261,10 @@ test('two independent standalone clients with off-stage consent and a local Work
   await click(invalid,'Confirm');
   assert.equal(await result(b),'DENIED');
   assert.equal(await b.evaluate(() => window.sockets.length),0);
+  let guest;
   for (const allow of [false,true]) {
     await b.evaluate(() => window.enter(false));
-    const guest = await review(b);
+    guest = await review(b);
     await guest.getByLabel('Invitation').fill(code);
     await click(guest,'Confirm');
     await click(owner,allow ? 'Admit':'Deny');
@@ -250,6 +273,15 @@ test('two independent standalone clients with off-stage consent and a local Work
   const members = await b.evaluate(() => JSON.parse(window.chat.members()));
   assert.deepEqual(members.map(m=>m.name),['Sam','Sam']);
   assert.notEqual(members[0].id,members[1].id);
+  await a.evaluate(() => window.record(true));
+  await guest.getByText(/Recording in progress/).waitFor();
+  await b.getByText(/Recording in progress/).waitFor();
+  assert.deepEqual(await b.evaluate(() => JSON.parse(window.chat.members())),members);
+  assert.equal(await b.evaluate(() => window.chat.history()),'[]');
+  await a.evaluate(() => window.record(false));
+  await guest.getByText(/Recording in progress/).waitFor({state:'hidden'});
+  await b.evaluate(() => window.record(true));
+  await owner.getByText(/Recording in progress/).waitFor();
   const say = (p,text) => p.evaluate(TEXT => window.chat.send({TEXT},window.util),text);
   await say(a,'Hello');
   await b.waitForFunction(() => window.chat.api.history().length === 1);
@@ -257,6 +289,8 @@ test('two independent standalone clients with off-stage consent and a local Work
   await b.waitForFunction(() => window.chat.api.phase() === 'reconnecting');
   await say(a,'Again');
   await b.waitForFunction(() => window.chat.inRoom() && window.chat.api.history().length === 2);
+  await owner.getByText(/Recording in progress/).waitFor();
+  assert.equal(await b.evaluate(() => window.watchers.size),1);
   await say(b,'<img src="ignored">');
   for (const page of [a,b]) {
     await page.waitForFunction(() => window.chat.api.history().length === 3);
@@ -269,14 +303,36 @@ test('two independent standalone clients with off-stage consent and a local Work
     assert.ok(!(await page.locator('main').innerText()).includes(code));
     assert.ok(!(await page.evaluate(() => window.chat.history())).includes(code));
   }
-  await click(b,'Leave');
+  await b.evaluate(() => window.boundary('PROJECT_STOP_ALL'));
+  await owner.getByText(/Recording in progress/).waitFor({state:'hidden'});
+  assert.equal(await b.evaluate(() => window.watchers.size),0);
+  await b.evaluate(() => window.boundary('PROJECT_START'));
+  await b.evaluate(() => window.enter(false));
+  const returning = await review(b);
+  await returning.getByLabel('Invitation').fill(code);
+  await click(returning,'Confirm');
+  await click(owner,'Admit');
+  assert.equal(await result(b),'');
+  await owner.getByText(/Recording in progress/).waitFor();
+  assert.equal(await b.evaluate(() => window.chat.history()),'[]');
+  await b.evaluate(() => window.boundary('PROJECT_LOADED'));
+  await owner.getByText(/Recording in progress/).waitFor({state:'hidden'});
+  assert.equal(await b.evaluate(() => window.watchers.size),0);
   await a.waitForFunction(() => window.chat.count({MODE:'all'}) === 1);
+  // A fresh request can still be cancelled from the off-stage controls.
+  await b.evaluate(() => window.enter(true));
+  const last = await review(b);
+  await click(last,'Confirm');
+  assert.equal(await result(b),'');
+  await click(b,'Leave');
+  assert.equal(await b.evaluate(() => window.watchers.size),0);
   const closed = owner.waitForEvent('close');
   await a.evaluate(() => window.detach());
   await closed;
   for (const p of [a,b]) {
     await p.waitForFunction(() => window.sockets.every(s => s.readyState === WebSocket.CLOSED));
     assert.equal(await p.locator('aside').innerText(),'');
+    assert.equal(await p.evaluate(() => window.watchers.size),0);
     assert.equal(await p.evaluate(() => window.chat.history()),'[]');
   }
   assert.deepEqual(errors,[]);
