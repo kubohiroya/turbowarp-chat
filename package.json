@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-chat",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Manage project chat rooms, invitations and messages independently of the user interface.",
   "author": {
     "name": "Hiroya Kubo",
